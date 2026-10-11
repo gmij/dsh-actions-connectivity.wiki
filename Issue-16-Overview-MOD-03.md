@@ -2,13 +2,13 @@
 
 [文档目录](https://github.com/gmij/dsh-actions-connectivity/wiki/DSH-Documents) · [本设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview) · [版本记录](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview-History)
 
-来源：[Issue #16](https://github.com/gmij/dsh-actions-connectivity/issues/16) · [DSH run 38118093929](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118093929)
+来源：[Issue #16](https://github.com/gmij/dsh-actions-connectivity/issues/16) · [DSH run 38118595375](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118595375)
 
-# MOD-03 · 集成验收与交付文档
+# MOD-03 · 验收与交付
 
-职责：负责把模块级设计收束为可执行的验收、运行、发布与回滚文档，确保 MS-01 能按统一入口被验证与发布。
+职责：定义 MS-01 的集成验收场景、测试环境与种子、使用/运行/发布/回滚文档产物及验收标准。
 
-边界：本模块不拥有业务 API 或页面实现，只组织跨模块交付基线、测试环境、操作步骤、配置说明与发布门槛。
+边界：负责验收与交付文档和场景清单；不实现业务代码，也不替代 MOD-01/MOD-02 的功能实现。
 
 里程碑：MS-01
 
@@ -16,146 +16,142 @@
 
 ## 模块整体设计
 
-### 模块目标
-把 MOD-01 与 MOD-02 的设计转换为面向验收和发布的文档资产，避免出现“模块设计完整但无法按里程碑复现”的断层。
+## 职责
+- 维护 MS-01 集成测试场景清单，明确前置、步骤与预期。
+- 维护使用指南、运行配置、发布与回滚文档。
+- 汇总验收证据：测试记录、数据库核对 SQL、界面截图路径。
 
-### 文档范围
-- 使用说明：如何打开页面、选择供应商、执行同步并查看结果。
-- 运行配置：数据库连接、mock 供应商启用、日志与环境变量。
-- 集成验证：测试环境、种子、步骤、预期、数据库核对 SQL 示例。
-- 发布步骤：前后端产物、迁移、种子、验证步骤。
-- 回滚说明：应用版本回退、数据保留、不可逆数据处理原则。
+## 与其他模块关系
+依赖 MOD-01 的 API 契约与 MOD-02 的页面说明作为输入。集成场景使用真实 /sync 页面操作入口，不绕过界面直接调接口代替验收。
 
-### 文档产物定位
-本模块输出的是设计交付说明，不声称已创建这些文件或已执行这些步骤；仅定义后续开发与验收应具备的文档结构和验收要求。
+## 证据位置
+集成测试报告与运行记录以关联 Issue 回写为准；本模块不声称已执行。
 
 ## 前端与界面设计
 
-页面本体由 MOD-02 承担，本模块仅记录其运行与验收方法。
-本模块不设计新页面，但文档需说明从浏览器访问 `/sync` 的用户入口、预期页面状态与截图/证据采集位置。
+本模块不承担页面实现，界面由 MOD-02 承担。
+本模块无前端职责。
 
 ## 后端设计
 
-业务后端由 MOD-01 承担，本模块仅组织其运行配置与发布验证。
+本模块不承担业务接口实现，后端由 MOD-01 承担。
 
-本模块不新增后端实现，但文档必须明确：应用启动配置、数据库迁移顺序、mock 数据启用方式、日志核对点、回滚时的数据处理边界。
+本模块无后端职责。
 
 ## 前后端与跨模块契约
 
-### 文档关联接口
-- 引用 MOD-01 的 API 契约和数据库模型。
-- 引用 MOD-02 的页面路由、用户动作与状态设计。
-- 对外不新增业务 API。
+无新增 HTTP 接口。消费 MOD-01 的接口契约与 MOD-02 的页面绑定说明。
 
 ## 文档交付
 
-- docs/documentation.md：文档清单总览与验收矩阵
-- docs/runbook/ms-01-usage.md：运营使用说明
-- docs/runbook/ms-01-integration-test.md：集成验收场景、种子、步骤、预期与数据库核对
-- docs/runbook/ms-01-release.md：发布步骤与验证
-- docs/runbook/ms-01-rollback.md：回滚步骤、数据影响与恢复原则
+- docs/ms-01-integration.md：四个集成场景的测试环境、种子、步骤与预期
+- docs/ms-01-release.md：前后端产物、迁移、种子、配置、部署步骤与回滚说明
+- docs/README.md：文档索引与运营入口
 
 验收：
-- 文档总览能把使用、接口、运行配置、集成验证、发布与回滚串成单一阅读路径
-- 集成验收文档包含真实用户入口、环境前提、种子、操作步骤、UI/API/数据库预期
-- 发布与回滚文档明确前后端产物、迁移/种子、配置项和不可简单逆转时的处理原则
+- 集成场景文档包含正常闭环、混合非法记录、API 失败界面重试、同页重放、页提交后崩溃恢复五类内容，且每项预期具体
+- 发布文档包含回滚对数据影响的说明，且与 MS-01 rollback_plan 一致
 
 ## 模块内任务
 
-- TASK-04：定义端到端集成验收场景；integration；MS-01
-- TASK-05：定义使用、接口、运行配置、发布与回滚文档清单；documentation；MS-01
+- TASK-04：MS-01 端到端集成验收用例与证据；integration；MS-01
+- TASK-05：使用、配置、发布与回滚文档；documentation；MS-01
 
 # 任务输入输出与执行契约
 
-## TASK-04 · 定义端到端集成验收场景
+## TASK-04 · MS-01 端到端集成验收用例与证据
 
-把 MS-01 的真实用户入口、环境、种子、操作步骤和 UI/API/数据库预期整理为可复现场景，覆盖正常闭环与关键异常。
+将页面操作、API、数据库核对与异常注入编排为可复现的 MS-01 集成验收用例，并定义证据格式。
 
-依赖：TASK-01、TASK-02、TASK-03
+依赖：TASK-02、TASK-03
 
 ### 输入
 
 | 名称 | 类型 | 来源 | 必填 | 校验 |
 |---|---|---|---|---|
-| syncApiContract | SyncApiContract | TASK-01.syncApiContract | True | 必须包含全部查询和错误响应契约 |
-| syncFlowDesign | SyncFlowDesign | TASK-02.syncFlowDesign | True | 必须包含幂等、短事务、重试与崩溃恢复规则 |
-| syncUiContract | SyncUiContract | TASK-03.syncUiContract | True | 必须包含页面状态、操作路径与 UI 验收点 |
+| syncApi | SyncApiContract | TASK-02.syncApi | True | 接口字段与错误码可用于断言 |
+| syncPageUi | FrontendArtifact | TASK-03.syncPageUi | True | 页面路由 /sync 与四种状态可操作 |
 
 ### 输出
 
 | 名称 | 类型 | 去向 | 成功保证 |
 |---|---|---|---|
-| integrationPlan | IntegrationPlan | MS-01 里程碑验收与发布前验证 | 至少覆盖正常闭环、混合非法记录、API 失败恢复、同页重放不双计数与崩溃恢复的集成场景 |
+| integrationReport | IntegrationArtifact | MS-01 发布验收与关联 Issue 回写 | 包含四个场景的前置、步骤、实际结果与数据库核对 SQL；证据位置以 Issue 回写链接为准 |
 
 ### 处理步骤
 
-1. 定义测试环境：单体应用、PostgreSQL、mock 供应商启用、固定示例页数据
-2. 为每个场景写明前置条件、用户动作、API 预期、数据库预期和 UI 预期
-3. 加入同页重放与崩溃恢复两类幂等场景，说明需要的测试注入点
-4. 定义证据采集方式：页面截图、接口响应、数据库查询结果与日志关键字段
+1. 准备测试环境：空库执行迁移与种子 gutendex-sim；配置模拟故障开关默认关闭
+2. 场景一：浏览器打开 /sync 执行正常闭环，记录批次 ID，并以 SQL 核对 books、sync_record_failures、sync_batches
+3. 场景二：同页重放，调用续跑接口并核对计数不变
+4. 场景三：开启故障开关，执行同步观察错误与 paused；关闭开关后续跑
+5. 场景四：多页数据，在第 1 页提交后终止进程，重启后续跑并核对 pageCount 与 books 无重复
+6. 汇总为 integrationReport，包含每场景的实际结果与 Pass/Fail
 
 ### 验收条件
 
-1. 集成计划覆盖真实页面入口而非仅后端单测
-2. 每个场景包含测试环境、种子数据、步骤与明确预期
-3. 关键异常至少包含 API 失败恢复与同页重放不重复计数
+1. 四个场景均有前置、步骤、预期与实际结果记录
+2. 数据库核对 SQL 可复现计数与状态
+3. 任一场景失败时报告明确标注，不被汇总为通过
 
 ### 测试场景
 
-1. 设计校对：逐条比对里程碑 integration_tests 与本任务输出是否一致
-2. 设计校对：检查是否已覆盖 Issue 指定的四类关键场景
+1. 集成：正常闭环的页面文本与 API 响应一致
+2. 集成：同页重放计数不变
+3. 集成：API 失败后界面显示错误并可重试成功
+4. 集成：页提交后崩溃续跑无重复计数
 
 ### 异常、重试与幂等
 
-- 场景：测试人员只验证接口未验证页面；行为：验收文档明确判定为不通过，因为未覆盖真实用户入口；重试：补做页面入口验证后重新验收；幂等：重复执行测试脚本不应改变已定义的预期口径
-- 场景：数据库状态与 UI 计数不一致；行为：记录为集成失败并回到模块设计或实现排查，不以页面展示覆盖数据库事实；重试：修正后重新执行完整场景，不跳过已失败步骤；幂等：验证步骤本身不应修改业务累计逻辑
+- 场景：测试环境数据残留导致断言失败；行为：场景开始前重建空库并重新执行种子；重试：同一场景最多重跑 1 次；幂等：重建脚本可重复执行
+- 场景：集成场景部分通过；行为：记录失败步骤与证据，不将 MS-01 标记为通过；重试：修复后从失败场景重跑，不得跳过；幂等：报告按场景覆盖，旧结果被标注为过期
 
 设计决策：直接实现，无额外设计模式
 
-## TASK-05 · 定义使用、接口、运行配置、发布与回滚文档清单
+## TASK-05 · 使用、配置、发布与回滚文档
 
-形成 MS-01 需要的文档交付清单、目标路径、内容范围与验收标准，确保后续开发完成后可按文档完成部署与验收。
+编写 MS-01 的使用指南、接口与配置说明、发布与回滚手册，使运营与运维可按文档复现闭环。
 
-依赖：TASK-01、TASK-02、TASK-03、TASK-04
+依赖：TASK-02、TASK-03
 
 ### 输入
 
 | 名称 | 类型 | 来源 | 必填 | 校验 |
 |---|---|---|---|---|
-| syncApiContract | SyncApiContract | TASK-01.syncApiContract | True | 接口路径、字段、状态码与错误响应完整 |
-| persistenceContract | PersistenceContract | TASK-02.persistenceContract | True | 需包含表结构、唯一键、事务边界与数据影响说明 |
-| syncUiContract | SyncUiContract | TASK-03.syncUiContract | True | 需包含路由、布局、状态与 API 绑定 |
-| integrationPlan | IntegrationPlan | TASK-04.integrationPlan | True | 需包含测试环境、场景与证据要求 |
+| syncApi | SyncApiContract | TASK-02.syncApi | True | 接口字段、错误码与示例完整 |
+| syncPageUi | FrontendArtifact | TASK-03.syncPageUi | True | 页面操作与状态说明可对应 |
 
 ### 输出
 
 | 名称 | 类型 | 去向 | 成功保证 |
 |---|---|---|---|
-| documentationPlan | DocumentationPlan | MS-01 文档交付与发布验收 | 使用、接口、运行配置、集成验证、发布与回滚文档路径、内容边界与验收要求完整 |
+| docsArtifact | DocumentationArtifact | MS-01 发布验收与运营交付 | 包含 docs/sync-api.md、docs/sync-config.md、docs/sync-ui.md、docs/ms-01-release.md、docs/ms-01-integration.md 与 docs/README.md 的完整文本，路径与验收条目一致 |
 
 ### 处理步骤
 
-1. 定义 `ui.md`、`documentation.md` 与 runbook 类文档的目标路径和章节结构
-2. 汇总前后端产物说明：单体应用包、静态页面资源、数据库迁移与种子
-3. 定义环境配置清单：连接串、mock supplier 开关、日志级别、基础 URL
-4. 定义发布前验证步骤与回滚数据处理原则，特别标出不可简单逆转时需先导出数据
-5. 说明这些文档属于设计交付，不声称已实现或已执行
+1. 汇编接口文档：将 syncApi 的字段、示例、错误码整理为 docs/sync-api.md
+2. 汇编配置文档：数据库连接、模拟故障开关、超时 5 秒、重试 2 次、间隔 1 秒、单批 50 页
+3. 汇编界面文档：将 syncPageUi 的操作与四种状态整理为 docs/sync-ui.md
+4. 汇编发布文档：前后端产物、迁移与种子执行顺序、配置、验证步骤与回滚说明，对应 MS-01 release_plan 与 rollback_plan
+5. 汇编集成文档：复用 integrationReport 的场景定义，写入 docs/ms-01-integration.md
+6. 生成 docs/README.md 索引，列出各文档路径与用途
 
 ### 验收条件
 
-1. 文档清单覆盖使用、接口、运行配置、集成验证、发布及回滚六类内容
-2. 文档路径和章节足够具体，可作为后续 Wiki/仓库文档落点
-3. 发布与回滚说明明确前后端产物、迁移/种子、环境配置、验证步骤与数据处理边界
+1. 按 docs/sync-api.md 可构造请求并得到示例结构的响应
+2. 按 docs/sync-config.md 可切换模拟故障开关并观察 paused 状态
+3. 按 docs/ms-01-release.md 可完成迁移、种子与验证步骤
+4. 回滚说明明确说明保留新表及数据影响
 
 ### 测试场景
 
-1. 设计校对：检查文档清单是否与 modules[].documentation_deliverables 一致
-2. 设计校对：检查发布与回滚要求是否覆盖里程碑 release_plan 和 rollback_plan
+1. 人工：按 docs/sync-ui.md 完成正常闭环
+2. 人工：按 docs/ms-01-release.md 在测试环境完成部署与回滚演练
+3. 检查：文档中的路径与 MOD-01/MOD-02/MOD-03 定义一致
 
 ### 异常、重试与幂等
 
-- 场景：文档缺少回滚中的数据影响说明；行为：判定文档方案不完整，不能满足里程碑发布门槛；重试：补充数据导出、保留与回退原则后再进入验收；幂等：同一设计输入应产出同一套文档清单与验收口径
-- 场景：文档假设存在未设计的接口或页面；行为：回退到对应模块契约补齐，不在文档层虚构能力；重试：待模块契约修正后更新文档方案；幂等：文档只汇总已定义契约，不自行创造新 DTO
+- 场景：接口字段与实现不一致；行为：文档标注为待核对并阻止发布验收，直到与 TASK-02 输出一致；重试：同步更新后重新核对；幂等：文档生成可重复执行，内容以最新契约覆盖
+- 场景：回滚说明与数据影响不一致；行为：以 MS-01 rollback_plan 为准修正文档，并标注需人工确认的数据操作；重试：不自动执行回滚；幂等：文档修订不改变业务数据
 
 设计决策：直接实现，无额外设计模式
 

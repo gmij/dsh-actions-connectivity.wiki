@@ -2,46 +2,41 @@
 
 [文档目录](https://github.com/gmij/dsh-actions-connectivity/wiki/DSH-Documents) · [本设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview) · [版本记录](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview-History)
 
-来源：[Issue #16](https://github.com/gmij/dsh-actions-connectivity/issues/16) · [DSH run 38118093929](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118093929)
+来源：[Issue #16](https://github.com/gmij/dsh-actions-connectivity/issues/16) · [DSH run 38118595375](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118595375)
 
 # 文档交付与验收
 
 
-## MOD-01 · 供应商同步与持久化服务
+## MOD-01 · 供应商同步服务
 
 ## 文档交付
 
-- docs/api/sync-api.md：供应商列表、启动同步、批次查询、书目查询接口说明与示例
-- docs/domain/sync-model.md：批次、页、书目、失败明细、幂等键与状态机说明
-- docs/runbook/replay-and-recovery.md：同页重放、事务边界、崩溃恢复说明
+- docs/sync-api.md：五个接口的请求/响应示例与错误码
+- docs/sync-config.md：数据库连接、模拟供应商开关、超时/重试/页上限等配置项说明
+- migrations/001_sync_mvp.sql 与 seed/gutendex_sim.sql：表结构与种子说明（设计产物，尚未执行）
 
 验收：
-- 接口文档能支持前端按字段直接绑定，无未定义必需字段
-- 领域文档明确 pageId 生成、唯一键、事务边界、终态规则与重试上限
-- 恢复文档能解释为何同页重放不重复累计以及崩溃后如何得到稳定结果
+- 按 docs/sync-api.md 可构造请求并得到与示例一致的字段结构
+- 按 docs/sync-config.md 可在测试环境切换模拟故障开关并观察 paused 状态
 
-## MOD-02 · 运营同步管理体验
+## MOD-02 · 运营同步界面
 
 ## 文档交付
 
-- docs/ui/ui.md：同步管理页路由、布局、状态、API 绑定与界面验收说明
-- docs/ui/state-flow.md：前端状态机、轮询节奏、错误恢复与可访问性说明
+- docs/sync-ui.md：页面操作步骤、状态说明与错误提示含义
+- 截图或说明文字不作为设计交付物；实际截图仅在实现后补充
 
 验收：
-- UI 文档足以让开发实现 `/sync` 页面而无需补猜字段或状态
-- 状态流文档明确 loading/empty/error/success 的入口、退出条件与按钮禁用规则
+- 按 docs/sync-ui.md 可在浏览器完成选择供应商、同步、查看计数与书目的完整操作
 
-## MOD-03 · 集成验收与交付文档
+## MOD-03 · 验收与交付
 
 ## 文档交付
 
-- docs/documentation.md：文档清单总览与验收矩阵
-- docs/runbook/ms-01-usage.md：运营使用说明
-- docs/runbook/ms-01-integration-test.md：集成验收场景、种子、步骤、预期与数据库核对
-- docs/runbook/ms-01-release.md：发布步骤与验证
-- docs/runbook/ms-01-rollback.md：回滚步骤、数据影响与恢复原则
+- docs/ms-01-integration.md：四个集成场景的测试环境、种子、步骤与预期
+- docs/ms-01-release.md：前后端产物、迁移、种子、配置、部署步骤与回滚说明
+- docs/README.md：文档索引与运营入口
 
 验收：
-- 文档总览能把使用、接口、运行配置、集成验证、发布与回滚串成单一阅读路径
-- 集成验收文档包含真实用户入口、环境前提、种子、操作步骤、UI/API/数据库预期
-- 发布与回滚文档明确前后端产物、迁移/种子、配置项和不可简单逆转时的处理原则
+- 集成场景文档包含正常闭环、混合非法记录、API 失败界面重试、同页重放、页提交后崩溃恢复五类内容，且每项预期具体
+- 发布文档包含回滚对数据影响的说明，且与 MS-01 rollback_plan 一致

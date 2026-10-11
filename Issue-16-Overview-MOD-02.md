@@ -2,13 +2,13 @@
 
 [文档目录](https://github.com/gmij/dsh-actions-connectivity/wiki/DSH-Documents) · [本设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview) · [版本记录](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview-History)
 
-来源：[Issue #16](https://github.com/gmij/dsh-actions-connectivity/issues/16) · [DSH run 38118093929](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118093929)
+来源：[Issue #16](https://github.com/gmij/dsh-actions-connectivity/issues/16) · [DSH run 38118595375](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118595375)
 
-# MOD-02 · 运营同步管理体验
+# MOD-02 · 运营同步界面
 
-职责：负责同源静态 Web 页面 `/sync` 的路由、布局、状态流转、API 绑定、用户操作反馈、可访问性与响应式展示，使运营能直接完成同步发起与结果查看。
+职责：提供运营同步管理页 /sync，完成供应商选择、启动同步、续跑、批次状态展示与书目结果展示。
 
-边界：本模块拥有浏览器端交互和界面状态，但不拥有业务计数口径、数据库写入或并发幂等规则，这些由 MOD-01 提供；运行发布说明由 MOD-03 汇总。
+边界：只负责页面布局、交互与状态展示，通过 MOD-01 的 API 读写；不直接访问数据库，不做业务计算。
 
 里程碑：MS-01
 
@@ -16,76 +16,61 @@
 
 ## 模块整体设计
 
-### 页面目标
-以最小但完整的交互页面支持运营完成：选择供应商 → 发起同步 → 查看批次状态与结果书目。页面必须能表达 loading、empty、error、success 四类状态，不以开发工具或日志替代用户反馈。
+## 页面与组件
+- 单页应用形态的静态 HTML + 原生 JavaScript，由同源 /sync 提供。
+- 组件：供应商选择区、同步操作区（开始同步/继续同步按钮）、批次状态卡片（状态、页数、成功、失败）、书目列表区（分页 20 条）、全局提示条（错误/成功）。
+- 布局：居中单列容器，最大宽度约 960px，间距紧凑，无装饰背景。
 
-### 布局拟定
-- 顶部窄栏：页面标题“同步管理”、简短说明“仅同步书目元数据，不下载正文”。
-- 中央卡片区域（紧凑居中，最大宽度约 960px）：
-  1. 同步操作卡：供应商下拉、开始同步按钮、最近批次号提示。
-  2. 批次状态卡：状态徽标、开始/结束时间、成功/失败计数、错误提示、手动重试查询按钮。
-  3. 书目结果表：标题、作者、语言、externalId。
-- 页脚提示：演示数据说明与待确认边界，不展示伪造原型链接。
+## 状态与数据流
+- 页面加载 → GET /api/suppliers 填充下拉框。
+- 点击开始同步 → POST /api/sync → 成功则以返回 batchId 轮询 GET /api/batches/{batchId}（每 2 秒）并拉取书目。
+- 409 batch_open：展示“已有未完成批次”提示并显示继续同步按钮，调用 POST /api/batches/{batchId}/resume。
+- 轮询在终态或离开页面时停止。
 
-### 前端状态流
-- 初始加载：请求供应商列表，按钮禁用。
-- 供应商加载成功且有数据：允许点击开始同步。
-- 启动同步提交中：禁用下拉与按钮，显示 loading。
-- 启动成功：保存 batchId，开始轮询批次详情和书目结果。
-- 轮询成功且状态非终态：更新状态卡，继续轮询。
-- 轮询成功且终态：停止轮询，展示 success 区域及书目表。
-- 任一查询失败：进入 error 提示，但保留 batchId 与已知数据，允许重试查询。
+## 表单与验证
+供应商必选；未选择时同步按钮禁用。
 
-### 前端数据契约
-- `SupplierOption` ← `GET /api/suppliers`
-- `StartBatchResponse` ← `POST /api/sync-batches`
-- `BatchDetailViewModel` ← `GET /api/sync-batches/{batchId}`
-- `BookListViewModel` ← `GET /api/books?batchId=...`
-
-### 可访问性与响应式
-- 所有输入具备 label；状态徽标旁有文字。
-- 小屏下表格降级为堆叠列表；按钮保持整行可点击。
-- 错误信息使用可聚焦提示区，支持键盘用户阅读。
+## 可访问性与响应式
+按钮与下拉框有可见标签；状态变化使用 aria-live=polite 区域宣布；窄屏下计数卡片纵向排列。
 
 ## 前端与界面设计
 
-本模块直接承担 Web MVP 的真实用户入口。
-### 页面实现拟定
-- 路由：`/sync`
-- 静态资源：`wwwroot/sync/index.html`、`wwwroot/assets/sync.css`、`wwwroot/assets/sync.js`
-- 样式原则：极简舒适、留白克制、居中紧凑卡片、表格不超宽。
-- JS 状态对象：
-  - `suppliersLoading:boolean`
-  - `selectedSupplierId:string|null`
-  - `startSubmitting:boolean`
-  - `currentBatchId:string|null`
-  - `batchStatus:'idle'|'loading'|'running'|'succeeded'|'partial_failed'|'failed'|'error'`
-  - `books:BookItem[]`
-  - `errorMessage:string|null`
-- 轮询：启动后每 2 秒查询一次批次；批次进入终态后立即拉取一次书目列表并停止轮询。
-- 错误展示：
-  - 启动失败：显示接口 `message`
-  - 批次查询失败：显示“批次状态获取失败，可重试”
-  - 书目查询失败：显示“书目结果暂时不可用，请重试”
-- 成功展示：批次状态卡 + 书目表同时可见。
+运营交互页面由本模块承担。
+## 技术
+同源静态 HTML/CSS/JavaScript，无构建链要求；由 ASP.NET Core 的 wwwroot 托管。
 
-### UI-01 · 同步管理页
+## 页面路由
+/sync（UI-01）。
+
+## 用户动作
+选择供应商、开始同步、继续同步、查看批次计数、翻页查看书目。
+
+## 加载/空/错误/成功
+- loading：同步进行中按钮禁用并显示进行中文案。
+- empty：无书目时显示“本批次暂无书目”。
+- error：API 失败显示错误消息与“重试”按钮，展示 message 与 fields（若有）。
+- success：终态显示成功/失败计数与提示语。
+
+## 权限
+无登录，所有操作对内网运营可用（待确认）。
+
+### UI-01 · 运营同步管理页
 
 路由：/sync
 
 布局与组件：
-页面采用极简舒适、紧凑居中布局。顶部为标题与说明文案“仅同步书目元数据，不下载正文”；主体为最大宽度约 960px 的单列卡片：第一张卡片包含供应商下拉与“开始同步”按钮；第二张卡片显示当前批次号、状态徽标、开始/结束时间、成功/失败计数、错误提示及“重试查询”按钮；第三张卡片为书目结果区域，桌面端用紧凑表格展示 title/authors/languages/externalId，小屏降级为堆叠列表。底部提供演示说明与待确认边界提示。
+页面顶部为标题“供应商同步”；主体为居中单列容器（最大宽度约 960px，紧凑间距）。自上而下：1）同步操作行，左侧供应商下拉框，右侧“开始同步”按钮（续跑时显示“继续同步”）；2）全局提示条，用于错误与成功消息；3）批次状态卡片，展示状态徽标、已处理页数、成功数、失败数；4）书目列表表格（externalId、标题、作者），下方分页按钮。无装饰性背景与大图。
 
-原型依据：本次拟定，尚未生成/确认原型
+原型依据：本次拟定，尚未生成或确认原型；本设计不包含在线原型链接。待确认：是否需要在 Pages 生成原型供业务确认。
 
 #### 操作与数据流
 
-- 打开页面后等待供应商列表加载完成
-- 从下拉框选择 `Gutendex（模拟）`
-- 点击“开始同步”发起批次
-- 查看状态卡中的运行状态、成功/失败计数与批次号
-- 在查询失败时点击“重试查询”
-- 同步完成后浏览书目结果列表
+- 打开页面自动加载供应商列表
+- 选择供应商后点击开始同步，按钮进入 loading 状态
+- 同步完成后查看批次状态与成功/失败计数
+- 在书目区翻页查看本批次书目
+- 收到 409 batch_open 时点击继续同步，调用续跑接口
+- API 失败时点击重试重新请求当前操作
 
 #### 界面状态
 
@@ -96,98 +81,92 @@
 
 #### API/任务契约映射
 
-- `GET /api/suppliers` → 加载供应商下拉选项
-- `POST /api/sync-batches` → 创建批次并返回 batchId
-- `GET /api/sync-batches/{batchId}` → 轮询批次状态与计数
-- `GET /api/books?batchId={batchId}&page=1&pageSize=20` → 加载该批次成功书目列表
+- GET /api/suppliers → 200 [{supplierId, name, enabled}] 填充下拉框
+- POST /api/sync {supplierId} → 202 {batchId, status}；409 {error:"batch_open", batchId}；404 supplier_not_found
+- POST /api/batches/{batchId}/resume → 200 批次对象；409 batch_terminal
+- GET /api/batches/{batchId} → {batchId, supplierId, status, pageCount, validCount, failedCount, hasMore, nextPageToken, lastPageId, errorMessage}
+- GET /api/batches/{batchId}/books?page&pageSize → {items:[{supplierId, externalId, title, authors}], total}
 
 #### 界面验收
 
-- loading：首次进入页面时，供应商区域显示加载中，开始同步按钮禁用
-- empty：当供应商列表为空时，页面显示“当前没有可同步供应商”，不展示可点击的开始同步按钮
-- error：当启动同步或查询批次失败时，页面在状态卡内显示可读错误消息，并保留重试入口
-- success：对示例数据完成同步后，页面显示批次状态 `partial_failed`、成功数量 2、失败数量 1，且书目列表展示 2 条记录
-- 页面不需要跳转到其他路由即可完成整个闭环
-- 所有状态文本均有明确文字，不仅靠颜色区分
+- 选择 gutendex-sim 并点击开始同步后，按钮进入 loading 且禁用，直到批次终态
+- 正常闭环场景下页面显示 partial_failed、成功 2、失败 1，书目列表显示 2 条
+- API 返回 500 或超时时显示错误提示与重试按钮，点击重试可再次请求
+- 重复点击同步在有开放批次时显示 batch_open 提示与继续同步按钮，不产生新批次
+- 终态后轮询停止；刷新页面后仍可通过 batchId 查询到最近批次结果（若运营记住 batchId）
+- 窄屏宽度下布局保持单列可读，按钮与下拉框可通过键盘操作，状态变化可被屏幕阅读器宣布
 
 ## 后端设计
 
-后端 API、数据口径和事务逻辑由 MOD-01 提供。
+所有后端接口由 MOD-01 承担。
 
-本模块不新增后端职责，但要求 MOD-01 的接口稳定支持前端状态切换、错误展示与轮询停止条件。
+本模块无后端职责。
 
 ## 前后端与跨模块契约
 
-### 与后端接口绑定
-- 页面初始化：`GET /api/suppliers`
-- 发起同步：`POST /api/sync-batches`
-- 查询批次：`GET /api/sync-batches/{batchId}`
-- 查询书目：`GET /api/books?batchId={batchId}&page=1&pageSize=20`
-
-### 页面显示规则
-- 当 `status=running`：显示“同步进行中”，书目表可先显示空状态或已返回部分数据。
-- 当 `status=partial_failed`：显示黄色/中性警示徽标与文本“部分失败”，同时展示 successCount/failureCount。
-- `failureCount > 0` 时，在状态卡中显示“存在记录级失败，详见后端记录”，MVP 不展开失败明细列表。
-- 当 `GET /api/suppliers` 返回空列表：显示 empty 状态与“当前没有可同步供应商”。
-- 当启动接口返回 409：显示“该供应商已有运行中的同步任务”，不自动重试。
+消费 MOD-01 的 GET /api/suppliers、POST /api/sync、POST /api/batches/{batchId}/resume、GET /api/batches/{batchId}、GET /api/batches/{batchId}/books。前端不定义新的后端接口。
 
 ## 文档交付
 
-- docs/ui/ui.md：同步管理页路由、布局、状态、API 绑定与界面验收说明
-- docs/ui/state-flow.md：前端状态机、轮询节奏、错误恢复与可访问性说明
+- docs/sync-ui.md：页面操作步骤、状态说明与错误提示含义
+- 截图或说明文字不作为设计交付物；实际截图仅在实现后补充
 
 验收：
-- UI 文档足以让开发实现 `/sync` 页面而无需补猜字段或状态
-- 状态流文档明确 loading/empty/error/success 的入口、退出条件与按钮禁用规则
+- 按 docs/sync-ui.md 可在浏览器完成选择供应商、同步、查看计数与书目的完整操作
 
 ## 模块内任务
 
-- TASK-03：定义同步管理页与前端状态流；frontend；MS-01
+- TASK-03：运营同步页 /sync 实现；frontend；MS-01
 
 # 任务输入输出与执行契约
 
-## TASK-03 · 定义同步管理页与前端状态流
+## TASK-03 · 运营同步页 /sync 实现
 
-形成 `/sync` 页面、组件布局、用户动作、状态转换、API 绑定和错误反馈的完整前端概要设计。
+实现 UI-01 同步管理页的供应商选择、同步、续跑、批次计数与书目列表，全部状态可见且可重试。
 
-依赖：TASK-01、TASK-02
+依赖：TASK-02
 
 ### 输入
 
 | 名称 | 类型 | 来源 | 必填 | 校验 |
 |---|---|---|---|---|
-| syncApiContract | SyncApiContract | TASK-01.syncApiContract | True | 必须提供页面初始化、启动批次、批次查询和书目查询接口字段 |
-| syncFlowDesign | SyncFlowDesign | TASK-02.syncFlowDesign | True | 必须提供批次状态、终态、错误恢复和轮询停止条件 |
+| syncApi | SyncApiContract | TASK-02.syncApi | True | 包含五个接口的请求与响应字段；错误结构包含 error 与 message |
 
 ### 输出
 
 | 名称 | 类型 | 去向 | 成功保证 |
 |---|---|---|---|
-| syncUiContract | SyncUiContract | TASK-04 集成测试设计与 TASK-05 UI/使用文档 | 页面路由、布局、状态、用户动作、API 绑定与验收标准完整 |
+| syncPageUi | FrontendArtifact | TASK-04 集成验收与 TASK-05 文档 | wwwroot/sync/index.html 与配套 CSS/JS 实现 UI-01 全部动作与四种状态；按 batchId 完整传递与轮询 |
 
 ### 处理步骤
 
-1. 定义 `/sync` 页面信息架构与紧凑居中布局
-2. 定义页面状态机：供应商加载、同步提交中、批次轮询中、查询失败、终态展示
-3. 将后端状态枚举映射为用户可读文案和颜色/样式变体
-4. 定义按钮禁用、错误提示、空状态、成功结果表格与移动端堆叠展示规则
-5. 说明前端如何保留 `batchId` 并在查询失败后执行人工重试
+1. 页面加载调用 GET /api/suppliers 填充下拉框；失败显示 error 状态与重试按钮
+2. 供应商未选择时禁用开始同步按钮
+3. 点击开始同步：按钮进入 loading；调用 POST /api/sync；202 时保存 batchId 并开始每 2 秒轮询 GET /api/batches/{batchId}
+4. 409 batch_open：展示提示与继续同步按钮，点击后调用 POST /api/batches/{batchId}/resume
+5. 轮询结果更新 pageCount、validCount、failedCount 与状态徽标；终态停止轮询并显示 success 提示
+6. 书目区调用 GET /api/batches/{batchId}/books，按 page/pageSize 翻页；total 为 0 时显示 empty 状态
+7. 网络或 5xx 错误显示 error 状态及重试按钮，重试沿用上一次动作参数
 
 ### 验收条件
 
-1. 页面至少覆盖 supplier 选择、同步按钮、批次状态、成功/失败计数与书目结果列表
-2. 状态集合包含 loading/empty/error/success 且有明确进入条件
-3. 页面 API 绑定字段与 TASK-01 契约完全一致，无前端自造字段
+1. 正常闭环场景下页面显示 partial_failed、成功 2、失败 1，书目列表显示 2 条
+2. API 失败时显示错误与重试按钮，重试后可恢复
+3. 409 时显示继续同步按钮，续跑后状态更新
+4. 键盘可完成选择供应商与同步操作，状态区域使用 aria-live=polite
 
 ### 测试场景
 
-1. 设计校对：从用户点击到看到 2 条书目和 2/1 计数的路径完整
-2. 设计校对：API 错误时页面仍保留可恢复入口
+1. 端到端：按 MS-01 集成场景在浏览器中执行正常闭环
+2. 端到端：模拟 500 后界面显示错误并可重试
+3. 组件：loading/empty/error/success 四种状态渲染检查
 
 ### 异常、重试与幂等
 
-- 场景：启动同步接口返回 409 或 400；行为：页面在状态卡中展示后端 message，不进入轮询；保留下拉框供用户重新选择或稍后再试；重试：不自动重试，需用户再次点击；幂等：同一失败响应不会改变已展示的成功结果
-- 场景：批次查询接口返回 500；行为：页面进入 error 状态并保留当前 batchId，提供“重试查询”入口；重试：用户点击重试后重新调用查询接口；不做无限自动重试；幂等：重试仅重新获取服务器状态，不在前端重复累计任何计数
+- 场景：供应商列表加载失败；行为：显示 error 提示与重试按钮，下拉框禁用；重试：用户点击重试一次请求一次，不自动循环；幂等：GET 请求无副作用
+- 场景：同步请求 API 失败；行为：显示 error 提示与重试按钮，按钮恢复可用；重试：用户手动重试；界面不自动重复 POST；幂等：后端 409 与唯一索引防止重复开放批次
+- 场景：轮询失败；行为：保留最后已知状态并显示错误提示，轮询暂停，可点击重试恢复；重试：用户手动恢复；不自动无限重试；幂等：GET 请求无副作用
+- 场景：续跑返回 batch_terminal；行为：刷新批次状态并隐藏继续同步按钮；重试：不重试；幂等：终态不再累计
 
 设计决策：直接实现，无额外设计模式
 

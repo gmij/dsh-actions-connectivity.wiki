@@ -5,9 +5,9 @@
 
 - [#16 概要设计](Issue-16-Overview)
   - [MVP 里程碑与发布](Issue-16-Overview-Milestones)
-  - [MOD-01 · 供应商同步与持久化服务](Issue-16-Overview-MOD-01)
-  - [MOD-02 · 运营同步管理体验](Issue-16-Overview-MOD-02)
-  - [MOD-03 · 集成验收与交付文档](Issue-16-Overview-MOD-03)
+  - [MOD-01 · 供应商同步服务](Issue-16-Overview-MOD-01)
+  - [MOD-02 · 运营同步界面](Issue-16-Overview-MOD-02)
+  - [MOD-03 · 验收与交付](Issue-16-Overview-MOD-03)
   - [界面与交互](Issue-16-Overview-UI)
   - [文档交付](Issue-16-Overview-Documentation)
   - [任务索引与契约](Issue-16-Overview-Tasks)
