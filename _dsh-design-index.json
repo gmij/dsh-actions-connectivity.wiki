@@ -6,5 +6,13 @@
     "versions": [
       38128528526
     ]
+  },
+  "17-detailed": {
+    "issue": 17,
+    "role": "detailed",
+    "latest": 38129771299,
+    "versions": [
+      38129771299
+    ]
   }
 }
