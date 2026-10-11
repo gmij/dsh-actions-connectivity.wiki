@@ -12,4 +12,15 @@
   - [任务索引与契约](Issue-16-Overview-Tasks)
   - [设计决策](Issue-16-Overview-Decisions)
 
+- [#17 详细设计](Issue-17-Detailed)
+  - [MVP 里程碑与发布](Issue-17-Detailed-Milestones)
+  - [MOD-01 · 供应商适配（模拟 Gutendex）](Issue-17-Detailed-MOD-01)
+  - [MOD-02 · 同步应用、批次与持久化](Issue-17-Detailed-MOD-02)
+  - [MOD-03 · 运营同步界面与交付](Issue-17-Detailed-MOD-03)
+  - [界面与交互](Issue-17-Detailed-UI)
+  - [文档交付](Issue-17-Detailed-Documentation)
+  - [任务索引与契约](Issue-17-Detailed-Tasks)
+  - [设计决策](Issue-17-Detailed-Decisions)
+  - [概要同步修订](Issue-17-Detailed-Overview-Update)
+
 <!-- dsh-navigation:end -->
