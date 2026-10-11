@@ -2,272 +2,184 @@
 
 [文档目录](https://github.com/gmij/dsh-actions-connectivity/wiki/DSH-Documents) · [本设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview) · [版本记录](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview-History)
 
-来源：[Issue #16](https://github.com/gmij/dsh-actions-connectivity/issues/16) · [DSH run 38114770873](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38114770873)
+来源：[Issue #16](https://github.com/gmij/dsh-actions-connectivity/issues/16) · [DSH run 38118093929](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118093929)
 
 # 概要设计
 
-# 概要设计：多供应商书目同步
+慢读书库 MVP 概要设计：交付一个可独立验收与发布的同步管理闭环。运营在同源静态 Web 页面选择模拟 Gutendex 供应商并启动同步，系统按页拉取模拟元数据，保留记录级校验输入，在短事务内完成书目 upsert 与页结果落库，最终在页面展示批次状态、成功/失败数量与书目列表。当前仅覆盖单供应商、手动触发、单批次串行处理；第二供应商、定时调度与正文下载明确列入后续路线图。以下设计基于 Issue 已给定业务约束与仓库中的概要基线说明，所有 API、表结构、类与页面均为本次拟定，尚待业务确认。
 
-## 目标
-为“慢读书库”设计一个可扩展的书目元数据同步方案：当前接入第一家供应商 Gutendex，未来可接入协议不同的第二家及更多供应商。系统需支持定期分页同步、按 `supplierId + externalId` 幂等更新、记录批次状态与成功/失败数量；不下载正文、不接入真实 API、不写实现代码。
+## MVP 里程碑
 
-## 范围
-### 本轮纳入
-- 书目元数据同步的概要架构
-- 领域模型与模块边界
-- 供应商适配层与策略选择的必要性分析
-- 同步批次、分页、幂等与状态统计的关键流程
-- 模块接口的概要级输入输出
-- 3–4 个里程碑任务及依赖
-- 假设与待确认问题
+- MS-01 · 模拟 Gutendex 手动同步首个可用闭环：运营可在一个页面上选择模拟 Gutendex 供应商并发起同步，看到书目列表、批次状态以及成功/失败数量，从而验证页面、API、同步、持久化和反馈的完整可用性。
 
-### 明确不纳入
-- 真实 HTTP 客户端、API 密钥、网络重试的实现
-- 正文下载与全文处理
-- UI、管理后台、报表
-- 消息队列、CQRS、微服务拆分
-- 具体数据库迁移脚本与代码实现
+## 模块导航
 
-## 现状与约束
-- 技术栈固定为 .NET 8 / C# / PostgreSQL。
-- 供应商协议未来会变化，至少存在“同为分页同步但协议不同”的情形。
-- 业务核心是元数据同步与幂等落库，不是搜索、推荐或全文解析。
-- 由于本轮是概要设计，以下细节先采用暂定假设：
-  - 批次由定时任务发起。
-  - 每次批次只同步一个 supplier。
-  - 供应商分页结果中可获得稳定外部主键 `externalId`。
-  - 元数据以“覆盖式更新”为主，但不会删除本地已存在书目。
+| 模块 | 职责与边界 | 涉及里程碑 | 上游模块 |
+|---|---|---|---|
+| [MOD-01 · 供应商同步与持久化服务](Issue-16-Overview-MOD-01) | 负责供应商目录、启动同步、模拟 Gutendex 页获取与适配、记录级校验分离、书目 upsert、批次与页持久化、幂等与并发控制，以及供前端查询的批次和书目 API。；本模块拥有领域对象 Supplier、SyncBatch、SyncPage、Book、SyncRecordFailure 的后端数据规则与存储契约；不负责页面布局与浏览器交互，这些由 MOD-02 承担；不负责最终运行/发布手册编排，这些由 MOD-03 承担。 | MS-01 | 无 |
+| [MOD-02 · 运营同步管理体验](Issue-16-Overview-MOD-02) | 负责同源静态 Web 页面 `/sync` 的路由、布局、状态流转、API 绑定、用户操作反馈、可访问性与响应式展示，使运营能直接完成同步发起与结果查看。；本模块拥有浏览器端交互和界面状态，但不拥有业务计数口径、数据库写入或并发幂等规则，这些由 MOD-01 提供；运行发布说明由 MOD-03 汇总。 | MS-01 | MOD-01 |
+| [MOD-03 · 集成验收与交付文档](Issue-16-Overview-MOD-03) | 负责把模块级设计收束为可执行的验收、运行、发布与回滚文档，确保 MS-01 能按统一入口被验证与发布。；本模块不拥有业务 API 或页面实现，只组织跨模块交付基线、测试环境、操作步骤、配置说明与发布门槛。 | MS-01 | MOD-01、MOD-02 |
 
-## 待确认问题
-1. 供应商分页协议是否都能提供稳定总页数/游标？若不能，是否接受“直到空页结束”的模式。
-2. 书目元数据字段的最小集是什么，哪些字段允许为空。
-3. 同一 `externalId` 在供应商侧发生标题/作者等字段变化时，是否需要保留变更历史。
-4. 批次失败后是否需要人工重跑、自动重跑，或两者都支持。
-5. 是否需要供应商级别的禁用/启用开关。
 
-## 里程碑
-- **M1**：定义领域模型、批次状态与幂等约束。
-- **M2**：定义供应商适配接口与分页同步流程。
-- **M3**：定义批次编排与统计落库接口。
-- **M4**：明确未来新增供应商的接入边界与扩展点。
+## 跨模块总体设计
 
-# 概要设计正文
+## 1. 范围与基线
+已读取事实：
+- 产品是慢读书库演示业务，不是 agent 基础设施改造。
+- 技术约束为 ASP.NET Core 8 / C# / PostgreSQL。
+- 第一版前端采用同源静态 HTML/CSS/JavaScript。
+- 本轮只交付 1 个可独立集成验收和发布的 MVP 里程碑。
+- 用户闭环必须贯通：页面 → API → 同步 → 持久化 → 状态与结果反馈。
+- 示例验收数据固定为模拟一页 3 条记录，其中 2 条合法、1 条缺少 externalId；最终成功 2、失败 1、批次终态 partial_failed。
+- 数据键为 supplierId/externalId；pageId 由 supplierId + 请求游标稳定派生；BookPageDto 必须携带 pageId/hasMore/nextPageToken；下游 DTO 继续完整传递这些信号和 batchId。
+- 记录级非法数据不能导致整页拒绝；Adapter 需保留持久化校验所需字段。
+- 书目 upsert 与该页结果在同一短事务持久化；页唯一键为 batchId/pageId；重放读取已存稳定计数；已应用页去重与批次累计在同一事务完成；单供应商单批次串行；末页才终结；终态重放不再次累计。
 
-## 1. 问题与设计原则
-本需求的核心是：在不绑定单一供应商协议的前提下，稳定地把外部书目元数据同步进本地 PostgreSQL，并且保证重复运行、重复页、重复书目不会导致重复数据或状态错乱。
+本次拟定方案：
+- 产品交互模式为 web，入口为 `/sync` 页面。
+- 单体应用内拆为三个职责模块：供应商同步后端、运营体验前端、验收与交付文档。
+- 同步使用“手动触发 + 服务内串行分页处理”的简单可控方案，不引入消息队列、分布式锁或后台调度器。
+- 权限暂定为内网运营场景：页面与 API 处于同一受控网络，第一版不做复杂登录流；后续若接入认证，可在网关或 ASP.NET Core 鉴权层补齐。此为暂定假设，待确认。
 
-设计原则：
-1. **领域优先，基础设施后置**：先定义书目、供应商、同步批次、同步条目的领域概念，再定义接口与存储。
-2. **单体内模块化**：在当前仓库与技术栈下，先用模块化设计，不引入微服务与事件总线。
-3. **幂等优先**：以 `supplierId + externalId` 作为书目唯一性约束，批次与分页也需可重放。
-4. **供应商协议隔离**：供应商差异通过适配层隔离，业务同步流程只面对统一 DTO。
-5. **简单优先**：如果后续只接入少量供应商，优先接口 + 显式映射，而不是上复杂 CQRS 或插件框架。
+## 2. MVP 用户闭环
+目标用户：运营人员。
 
-## 2. 现状与边界
-### 业务边界
-- 输入：供应商分页书目数据、定时触发、供应商配置。
-- 输出：本地书目记录、同步批次记录、每页/每条的处理结果统计。
-- 不处理：书籍正文下载、在线展示、检索索引、用户收藏。
+操作场景：
+1. 打开同步管理页 `/sync`。
+2. 页面加载供应商列表，默认仅看到 `gutendex-mock` 可选项。
+3. 运营选择供应商并点击“开始同步”。
+4. 前端调用启动同步 API，后端创建批次并在请求内串行处理该供应商的模拟分页数据。
+5. 后端完成当前唯一一页的落库与汇总，返回 batchId 与初始状态。
+6. 前端轮询批次详情与书目列表 API，直到批次进入终态。
+7. 页面展示：批次状态 `partial_failed`、成功 2、失败 1，以及 2 条已入库书目。
+8. 若启动失败、查询失败或处理中断，页面显示明确错误信息并支持人工重试查询或重新发起同步。
 
-### 仓库基础设施边界
-本题不是设计调度系统本身，因此仓库已有的 agent / GitHub Actions / Issue 自动化只作为背景，不纳入业务范围。
+MVP 用户价值：
+- 运营可从真实操作入口验证一个供应商同步闭环已经可用。
+- 可以观察同步结果而非仅查看日志。
+- 可以验证混合合法/非法记录下系统的稳定计数与幂等行为。
 
-## 3. 领域模型
-### 3.1 核心实体/值对象
-#### Supplier
-表示一个外部数据源。
-- `SupplierId`
-- `Code`：如 `gutendex`
-- `Name`
-- `Enabled`
-- `SyncPolicy`：分页方式、是否支持增量等配置
+## 3. 领域模型与数据所有权
+核心领域对象均为拟定：
+- Supplier：供应商定义。拥有 `supplierId`、`displayName`、`mode`、`enabled`。第一版仅内置 `gutendex-mock`。
+- SyncBatch：一次手动同步批次。拥有 `batchId`、`supplierId`、`status`、`startedAt`、`finishedAt`、`successCount`、`failureCount`、`lastError`。
+- SyncPage：批次内单页处理记录。拥有 `batchId`、`pageId`、`nextPageToken`、`hasMore`、`status`、`successCount`、`failureCount`、`errorMessage`、`appliedAt`。
+- Book：书目主数据。业务唯一键 `supplierId + externalId`；只保存元数据，不保存正文。
+- SyncRecordFailure：记录级失败明细。保存 `batchId`、`pageId`、`supplierId`、`rawExternalId`、`failureCode`、`failureMessage`、`sourceTitle` 等最小必要信息，支持追查混合页失败原因。
+- BookPageDto：供应商适配后的页 DTO，必须保留 `batchId`、`supplierId`、`pageId`、`hasMore`、`nextPageToken`、`records[]`。
 
-#### Book
-本地书目主实体。
-- `BookId`
-- `SupplierId`
-- `ExternalId`
-- `Title`
-- `Authors`
-- `Language`
-- `Subjects`
-- `PublishedYear`
-- `RawPayload`：保留外部原始片段以便排查（可选）
-- `UpdatedAt`
+数据所有权：
+- 供应商协议映射与页级处理状态由 `MOD-01` 拥有。
+- 页面状态、轮询节奏、交互反馈由 `MOD-02` 拥有。
+- 运行、发布、回滚与验收步骤文档由 `MOD-03` 拥有。
+- Book 持久化主键与批次累计规则由后端独占，前端只读，不自行推导成功/失败计数。
 
-约束：
-- `SupplierId + ExternalId` 唯一。
-- 元数据更新为覆盖式 upsert。
-- 不在本轮设计删除语义。
+## 4. 组件与部署关系
+部署形态：单体 ASP.NET Core 8 应用 + PostgreSQL。
+- ASP.NET Core 同时承载静态页面与 JSON API，避免跨域与双产物部署复杂度。
+- 静态前端文件由应用同源提供：HTML/CSS/JS 放于 `wwwroot` 或等价静态目录。
+- PostgreSQL 保存批次、页、书目与失败明细。
+- 模拟 Gutendex 数据源不访问外网，使用服务内可配置 mock provider 或本地种子响应。
 
-#### SyncBatch
-一次供应商同步批次。
-- `BatchId`
-- `SupplierId`
-- `Status`：`Pending / Running / Succeeded / Failed / PartiallySucceeded`
-- `StartedAt`
-- `FinishedAt`
-- `TotalFetched`
-- `TotalUpserted`
-- `TotalFailed`
-- `CursorState` / `PageNumberState`：记录分页进度
-- `ErrorSummary`
+组件关系：
+- 浏览器页面调用 `/api/suppliers`、`/api/sync-batches`、`/api/sync-batches/{batchId}`、`/api/books`。
+- `SyncController` 调用 `SyncApplicationService`。
+- `SyncApplicationService` 调用 `GutendexMockAdapter` 取页并映射为 `BookPageDto`。
+- `PagePersistenceService` 在短事务中处理单页：去重页、校验记录、upsert 书目、记录失败、更新批次累计。
+- `BatchQueryService` 为前端提供批次详情与书目查询视图。
 
-#### SyncItemResult
-单条书目处理结果。
-- `ExternalId`
-- `Succeeded`
-- `Reason`
+## 5. 共享接口总览
+拟定 API：
+- `GET /api/suppliers`
+  - 返回可手动同步的供应商列表。
+- `POST /api/sync-batches`
+  - 请求：`{ "supplierId": "gutendex-mock" }`
+  - 响应 202：`{ "batchId": "bat_20261011_001", "supplierId": "gutendex-mock", "status": "running" }`
+  - 若同供应商已有运行中批次，返回 409。
+- `GET /api/sync-batches/{batchId}`
+  - 返回批次状态、开始/结束时间、成功/失败计数、页统计、错误摘要。
+- `GET /api/books?batchId={batchId}&page=1&pageSize=20`
+  - 返回该批次关联的书目结果列表，仅包含成功入库书目。
 
-### 3.2 领域关系
-```mermaid
-classDiagram
-    Supplier "1" --> "many" SyncBatch
-    Supplier "1" --> "many" Book
-    SyncBatch "1" --> "many" SyncItemResult
-    SyncBatch "1" --> "many" SyncPageState
-```
+拟定响应状态枚举：
+- 批次：`pending`、`running`、`succeeded`、`partial_failed`、`failed`
+- 页：`pending`、`applied`、`partial_failed`、`failed`
 
-## 4. 模块边界与职责
-### 4.1 Supplier Integration Module
-职责：把不同供应商的协议转换为统一的同步输入。
-- 输入：供应商配置、分页参数
-- 输出：统一的 `SupplierPageDto`
-- 内部包含：
-  - `ISupplierClient`：供应商访问抽象
-  - `ISupplierAdapter`：协议转换器
-  - 具体供应商适配器，如 `GutendexAdapter`
+错误响应格式暂定统一为：
+`{ "code": "SUPPLIER_BUSY", "message": "gutendex-mock 已存在运行中批次", "traceId": "..." }`
 
-### 4.2 Catalog Sync Module
-职责：负责批次编排、分页消费、幂等判定、统计汇总。
-- 输入：`SupplierPageDto`
-- 输出：批次状态更新、书目 upsert 命令
-- 职责落点：同步控制流，不关心供应商 HTTP 细节
+## 6. 核心处理规则
+### 6.1 记录级校验与适配
+- Adapter 只做协议解析、字段映射与页级信号保留，不因单条记录缺少 externalId 而拒绝整个页面。
+- `externalId` 缺失等业务校验由持久化阶段逐条判定。
+- 对非法记录写入 `SyncRecordFailure`，并增加页/批次 failureCount。
 
-### 4.3 Catalog Persistence Module
-职责：负责 PostgreSQL 落库与唯一约束。
-- 输入：书目 upsert 请求、批次状态请求
-- 输出：持久化后的实体状态
-- 约束：唯一索引、事务边界、并发更新策略
+### 6.2 pageId 与幂等
+- `pageId = SHA256(supplierId + ':' + normalizedCursor)`，其中首页空游标统一规范化为固定值 `FIRST`。
+- `SyncPage` 唯一键：`(batch_id, page_id)`。
+- 若同一 `batchId/pageId` 被重放：
+  - 若该页已 `applied` 或 `partial_failed`，直接读取持久化成功/失败计数并返回，不再次累计到批次。
+  - 若批次已终态，查询接口仍返回稳定终值，不触发重算。
 
-## 5. 是否需要 Adapter / Strategy
-### 结论
-**需要，但保持轻量。**
+### 6.3 事务与并发
+明确选定方案：
+- 单应用实例内对“同供应商启动同步”采用 PostgreSQL 事务 + 运行中批次唯一约束控制，不使用分布式锁。
+- 规则：`sync_batches` 上建立“同供应商运行中唯一索引”概念约束（例如基于终态字段或运行标记），`POST /api/sync-batches` 在事务内创建批次；违反约束则返回 409。
+- 单批次内部页处理在应用服务中串行循环，每次只处理一页。
+- 单页处理的书目 upsert、失败明细写入、页状态更新、批次累计在一个短事务内完成。
 
-### 原因
-- 题目已明确“第一家 Gutendex，但未来要接第二家协议不同的供应商”。
-- 不同供应商在分页、字段命名、内容层级、下一页表示方式上通常差异较大。
-- 若直接在同步流程里写分支，会把协议差异污染到业务编排层。
+### 6.4 重试与崩溃恢复
+明确选定规则：
+- 对模拟供应商调用失败固定重试 2 次，总尝试 3 次；仅对可归类为上游暂时失败的错误重试，参数校验失败不重试。
+- 若“页提交成功后、批次汇总前”发生进程崩溃：由于页状态更新与批次累计在同一事务，事务未提交则全部回滚；事务已提交则页唯一键与已应用标记保证重放不重复累计。
+- 若批次已终态，再次查询或重放仅返回已存结果，不再次改写 success/failure 计数。
 
-### 设计选择
-- **Adapter**：将各供应商原生响应适配为统一 `SupplierPageDto` 和 `SupplierBookDto`。
-- **Strategy**：用于选择不同供应商的分页拉取策略或游标解释策略。
+## 7. 非功能要求
+- 可观测性：每次批次与页处理记录结构化日志，日志键至少含 `batchId`、`supplierId`、`pageId`、`traceId`。
+- 响应体验：启动同步按钮在提交中禁用；轮询间隔暂定 2 秒；终态即停止轮询。
+- 可访问性：按钮、表单、错误区具备可读标签；状态区支持文本而非仅颜色表达。
+- 视觉：极简舒适、紧凑居中布局，避免大屏铺满。
+- 安全：仅暴露演示必要字段；不返回原始失败记录中的敏感内容。当前为演示环境，权限为暂定方案，待确认是否需要登录鉴权。
 
-### 更简单替代方案
-- 仅用一个 `ISupplierReader` 接口，由每个供应商实现读页与映射，省略显式 Strategy。
-- 适用场景：供应商数量很少、分页语义一致、未来变化有限。
+## 8. 模块导航
+- `MOD-01 供应商同步与持久化服务`：负责供应商列表、启动同步、分页处理、持久化、批次/书目查询 API 与幂等并发规则。
+- `MOD-02 运营同步管理体验`：负责 `/sync` 页面、状态管理、API 绑定、错误反馈与结果展示。
+- `MOD-03 集成验收与交付文档`：负责运行配置、接口说明、集成验证脚本说明、发布步骤与回滚方案文档。
 
-### 取舍
-- 采用 Adapter/轻量 Strategy 的代价是增加接口与映射层，但好处是将协议变化隔离，便于新增供应商。
-- 不采用时，短期实现更简单，但后续第二供应商接入会让同步主流程膨胀。
+## 9. 待确认项
+以下不是已批准事实，需后续 Discussion 或 Issue 确认：
+1. 权限是否接受第一版“内网受控访问、无独立登录页”的暂定方案。
+2. `GET /api/books` 是否仅返回当前批次成功书目，或需支持全库视图切换。当前按前者设计。
+3. 失败明细是否需要在 MVP 页面直接展开展示。当前仅展示失败数量与批次摘要，不单列失败记录页。
+4. 模拟 Gutendex 响应数据是内置代码常量还是数据库种子。当前倾向内置 mock provider + 文档种子说明。
 
-## 6. 关键流程
-### 6.1 定时同步批次
-1. 定时器选择一个启用的供应商。
-2. 创建 `SyncBatch`，状态置为 `Running`。
-3. 根据供应商适配器拉取第一页。
-4. 遍历每页：
-   - 解析为统一书目 DTO。
-   - 对每条执行 `supplierId + externalId` 幂等 upsert。
-   - 更新批次统计。
-   - 决定下一页。
-5. 无下一页后，批次置为 `Succeeded`；若存在失败条目可记为 `PartiallySucceeded`。
-6. 写回最终统计与结束时间。
+## 10. 讨论建议（可复制）
+### 建议 Discussion 主题
+慢读书库 MVP 第一版权限与失败明细展示边界确认
 
-### 6.2 单条书目幂等更新
-1. 以 `SupplierId + ExternalId` 查找本地书目。
-2. 若存在则覆盖更新可变字段。
-3. 若不存在则新增。
-4. 同一条重复进入时，应得到相同最终结果。
+### 背景与目标
+确认概要设计中的两项暂定方案，避免实现阶段对页面范围和 API 安全边界产生返工。
 
-### 6.3 失败与重放
-- 页级失败：该页可重试，前提是不会重复破坏统计。
-- 条目级失败：记录失败原因，继续处理后续条目。
-- 批次重跑：依赖唯一约束保证不会插入重复书目。
+### 已知事实
+- MVP 仅做单供应商 gutendex-mock 手动同步。
+- 页面需展示批次状态、成功/失败计数和书目结果。
+- 目前设计把失败明细落库但不在 UI 单独展开。
+- 目前权限暂定为同源内网受控访问，不做登录流。
 
-## 7. 模块间接口
-### 7.1 供应商适配器输入输出
-- 输入：
-  - `SupplierSyncRequest`：supplierId、cursor/page、pageSize、auth context（若有）
-- 输出：
-  - `SupplierPageDto`：统一页结构
+### 待确认问题
+1. 第一版是否接受无登录页的受控访问方案？
+2. 失败明细是否只保留在数据库和日志，还是需要页面级列表？
+3. 书目列表是否仅看本批次结果，还是要兼顾全库浏览入口？
 
-统一页结构建议字段：
-- `Items: List<SupplierBookDto>`
-- `NextCursor` / `HasNextPage`
-- `PageNumber` / `TotalPages`（如供应商支持）
-- `SourceSupplierCode`
-
-### 7.2 同步服务接口
-- 输入：`StartSupplierSyncCommand`
-- 输出：`SyncBatchResult`
-
-### 7.3 仓储接口
-- `IBookRepository.UpsertBySupplierExternalId(...)`
-- `ISyncBatchRepository.Create/Update/Complete(...)`
-
-## 8. 数据所有权
-- **Book** 的唯一事实源是本地数据库；供应商只提供外部事实输入。
-- **SyncBatch** 完全由同步模块拥有，用于记录过程与统计。
-- **Supplier** 配置由供应商管理模块拥有，但在本次设计中可先视为静态配置表。
-
-## 9. 部署与非功能需求
-### 部署
-- 单体服务内的后台任务或定时作业。
-- PostgreSQL 存储状态与书目。
-- 无需独立消息队列。
-
-### 非功能
-- **一致性**：唯一索引 + 事务保证书目幂等。
-- **可观测性**：批次维度日志、统计、失败原因。
-- **可扩展性**：通过新增适配器支持更多供应商。
-- **可维护性**：统一 DTO 降低编排层复杂度。
-- **性能**：按页处理，避免一次性加载过大数据集。
-
-## 10. 里程碑任务规划
-### TASK-01：领域模型与约束定义
-目标：明确 Supplier、Book、SyncBatch 的实体边界、字段与唯一约束。
-输入：业务需求、供应商分页与幂等要求。
-输出：领域模型草案、数据库约束草案。
-依赖：无。
-
-### TASK-02：供应商适配层设计
-目标：定义统一页 DTO、供应商适配器接口及 Gutendex 适配方式。
-输入：各供应商原始分页响应假设。
-输出：`SupplierPageDto`、`ISupplierAdapter`、映射规则。
-依赖：TASK-01。
-
-### TASK-03：同步编排与批次状态设计
-目标：设计定时同步、分页循环、批次统计与失败处理。
-输入：统一页 DTO、领域模型。
-输出：同步流程图、批次状态机、服务接口。
-依赖：TASK-01, TASK-02。
-
-### TASK-04：存储与幂等落库设计
-目标：设计 PostgreSQL 表结构、唯一索引、upsert 规则与事务边界。
-输入：书目 DTO、批次状态 DTO。
-输出：表结构草案、仓储接口草案、幂等策略。
-依赖：TASK-01, TASK-03。
-
-## 11. 后续详细设计需细化的内容
-- `SupplierPageDto` 的确切字段定义，特别是分页游标与终止条件。
-- Gutendex 的字段映射到本地 `Book` 的细节。
-- 批次状态转换规则：何时为 `PartiallySucceeded`。
-- upsert 的事务粒度：逐条、逐页或整批。
-- 失败重试次数上限与告警阈值。
-
+### 当前提案
+- 保持 MVP 聚焦闭环：只展示本批次书目成功结果与批次汇总。
+- 失败记录先落库留痕，不增加额外页面。
+- 权限以后续统一认证接入为扩展点。
 
 ## 阅读导航
 
-- [task-contracts](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview-Tasks)
-- [decisions](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview-Decisions)
+- [MVP 里程碑、集成验收与发布](Issue-16-Overview-Milestones)
+- [界面与交互](Issue-16-Overview-UI)
+- [文档交付](Issue-16-Overview-Documentation)
+- [按模块的任务索引](Issue-16-Overview-Tasks)
+- [设计决策](Issue-16-Overview-Decisions)

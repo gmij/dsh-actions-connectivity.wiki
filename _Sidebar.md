@@ -4,15 +4,21 @@
 [DSH 文档目录](DSH-Documents)
 
 - [#16 概要设计](Issue-16-Overview)
-  - [任务输入输出](Issue-16-Overview-Tasks)
+  - [MVP 里程碑与发布](Issue-16-Overview-Milestones)
+  - [MOD-01 · 供应商同步与持久化服务](Issue-16-Overview-MOD-01)
+  - [MOD-02 · 运营同步管理体验](Issue-16-Overview-MOD-02)
+  - [MOD-03 · 集成验收与交付文档](Issue-16-Overview-MOD-03)
+  - [界面与交互](Issue-16-Overview-UI)
+  - [文档交付](Issue-16-Overview-Documentation)
+  - [任务索引与契约](Issue-16-Overview-Tasks)
   - [设计决策](Issue-16-Overview-Decisions)
 
 - [#17 详细设计](Issue-17-Detailed)
-  - [任务输入输出](Issue-17-Detailed-Tasks)
+  - [MOD-01 · 供应商适配与分页归一化](Issue-17-Detailed-MOD-01)
+  - [MOD-02 · 幂等持久化](Issue-17-Detailed-MOD-02)
+  - [MOD-03 · 批次汇总](Issue-17-Detailed-MOD-03)
+  - [任务索引与契约](Issue-17-Detailed-Tasks)
   - [设计决策](Issue-17-Detailed-Decisions)
   - [概要同步修订](Issue-17-Detailed-Overview-Update)
-  - [01 模块](Issue-17-Detailed-MOD-01)
-  - [02 模块](Issue-17-Detailed-MOD-02)
-  - [03 模块](Issue-17-Detailed-MOD-03)
 
 <!-- dsh-navigation:end -->
