@@ -1,0 +1,18 @@
+{
+  "16-overview": {
+    "issue": 16,
+    "role": "overview",
+    "latest": 38114770873,
+    "versions": [
+      38114770873
+    ]
+  },
+  "17-detailed": {
+    "issue": 17,
+    "role": "detailed",
+    "latest": 38115050536,
+    "versions": [
+      38115050536
+    ]
+  }
+}
