@@ -2,78 +2,78 @@
 
 [文档目录](https://github.com/gmij/dsh-actions-connectivity/wiki/DSH-Documents) · [本设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed) · [版本记录](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed-History)
 
-来源：[Issue #17](https://github.com/gmij/dsh-actions-connectivity/issues/17) · [DSH run 38115050536](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38115050536)
+来源：[Issue #17](https://github.com/gmij/dsh-actions-connectivity/issues/17) · [DSH run 38118091664](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118091664)
 
 # 设计决策与模式选择
 
-## DEC-01 · Adapter
+## DEC-101 · Adapter
 
 ### 解决的问题
 
-未来可能接入协议不同的供应商，当前首家 Gutendex 之外还需要支持页码或游标等不同分页规则，如果直接在同步流程中硬编码供应商协议，会导致流程与协议耦合、后续扩展成本高。
+供应商原始协议与内部书目页处理契约不同，且本轮要求保留记录级非法数据，不能在接入层整页拒绝。
 
 ### 为什么采用
 
-Adapter 允许把不同供应商协议转换为统一内部 `BookPageDto`，从而让后续持久化与批次汇总只依赖稳定内部模型，而不感知外部分页协议差异。
+通过适配器把模拟 Gutendex 响应统一映射为 `BookPageDto` 与 `BookRecordRawDto`，可隔离供应商协议差异，同时保留持久化校验所需原始字段。
 
 ### 替代方案及取舍
 
-直接调用供应商 SDK 或在同步流程中写 if/else 分支。直接调用的实现更简单，但会把协议差异散落到编排、校验和持久化流程中；if/else 分支在只有 Gutendex 时可行，但未来第二家协议不同供应商接入时会快速膨胀。
+更简单的替代方案是直接在编排服务中拼接供应商响应并传给持久化层，但字段映射和脏数据保留规则会分散在流程代码中，未来接第二供应商时更易失控。
 
 ### 代价与适用边界
 
-引入适配层会增加一层 DTO 映射与测试成本，但换来协议隔离、统一错误处理和更稳定的后续模块输入边界。适用边界是存在两个及以上协议不同供应商；若永远只有单一固定协议，可退化为直接实现。
+引入适配器接口会增加一层抽象和少量维护成本，但它为未来第二供应商扩展提供清晰边界；本模式适用于多协议接入场景，不要求在单纯内部 DTO 传递的每层都继续包装。
 
 ### 具体落点
 
-在 MOD-01 中实现 `ISupplierPageAdapter` 与具体 `GutendexPageAdapter`、未来 `OtherSupplierPageAdapter`；由 `SupplierSyncReader` 调用适配器并输出 `BookPageDto`。
+拟定 `IGutendexSimAdapter.FetchPageAsync` 与 `GutendexSimAdapter`，输出 `BookPageDto`，保留 externalId 可空记录。
 
-关联任务：TASK-01
+关联任务：TASK-102
 
-## DEC-02 · 短事务分页持久化
+## DEC-102 · Single-flight Coordinator
 
 ### 解决的问题
 
-批次导入可能包含大量书目，若把整批书目纳入一个事务，会导致锁持有时间过长、回滚代价高、并发吞吐差。
+同一批次页处理必须串行，且本轮不引入队列或分布式锁，仍需防止应用内重复执行造成并发问题。
 
 ### 为什么采用
 
-按页落库并在每页范围内完成书目 upsert 与页结果持久化，可以把事务边界收缩到稳定的小单位，既满足幂等，又降低锁竞争。
+使用批次级互斥执行器可以在单体进程内确保同一 `batchId` 的流程只进入一次，满足单供应商单批次串行要求，并减少数据库冲突。
 
 ### 替代方案及取舍
 
-整批单事务，或先暂存文件再批处理入库。单事务在大批次下风险高；先暂存文件会引入额外中间存储和重放复杂度。
+更简单的替代是完全依赖数据库唯一键 `(batchId,pageId)` 处理并发，但这样会让重复执行在数据库层才暴露，流程日志与错误体验更差，也不利于后续分页扩展。
 
 ### 代价与适用边界
 
-短事务需要额外的页级结果表/记录与重复应用防护，但更容易恢复和重放，也更适合定期分页同步场景。
+应用内互斥无法覆盖多实例分布式部署，但本轮 MVP 以单体单实例为默认发布基线，数据库唯一键仍作为兜底。未来若扩展多实例，可再演进为数据库 advisory lock 或作业系统。
 
 ### 具体落点
 
-在 MOD-02 中实现 `BookUpsertService` 与 `PagePersistenceUnitOfWork`，在同一事务内完成合法记录校验、`Book` upsert、`PersistResultPageDto` 落库。
+拟定 `BatchExecutionCoordinator` 在 `SyncBatchOrchestrator.RunBatchAsync` 外层按 `batchId` 控制进入。
 
-关联任务：TASK-02
+关联任务：TASK-102
 
-## DEC-03 · 唯一约束驱动的幂等汇总
+## DEC-103 · Transactional Idempotent Page Apply
 
 ### 解决的问题
 
-批次汇总可能因重试、崩溃恢复或并发重复执行而多次处理同一页，若仅依赖内存状态会导致累计计数重复。
+需要同时满足书目 upsert、页处理结果落库、批次累计和同页重放不重复计数，还要覆盖提交后崩溃恢复。
 
 ### 为什么采用
 
-通过 `batchId + pageId` 的唯一约束与已应用页记录表，能保证每个页结果最多只被累计一次；重放时直接读取已存页结果返回当前状态，不再重复加总。
+以 `(batchId,pageId)` 作为页幂等键，在单个短事务内完成页结果、书目、拒绝记录和批次累计，可确保要么全部提交，要么全部回滚；事务提交后再重放能读到稳定结果。
 
 ### 替代方案及取舍
 
-仅靠乐观锁更新批次行，或者由应用层保存去重缓存。乐观锁无法单独区分页级重复应用，缓存不能保证崩溃恢复后的持久正确性。
+更简单的替代是先写 books 再异步累计批次，但会在崩溃或重放场景下产生双计数或中间态不一致，无法满足本轮验收要求。
 
 ### 代价与适用边界
 
-需要额外的已应用页表或明细记录，并处理“先写结果后更新汇总”之间的事务一致性，但能够明确支持提交后崩溃恢复和并发重放。
+事务粒度更集中，要求明确的表结构和锁顺序，增加实现复杂度；但本轮单页、单批次串行的负载较轻，适合优先换取正确性。若未来页数和吞吐量显著提高，再评估拆分读模型或事件化处理。
 
 ### 具体落点
 
-在 MOD-03 中实现 `BatchSummaryService`，在短事务内写入 `AppliedBatchPage` 唯一记录并同步更新 `SyncBatch` 累计字段与状态。
+拟定 `PageApplyService.ApplyPageAsync` 使用 PostgreSQL 事务，锁定 `sync_batches` 行，检查 `batch_pages` 幂等键，再执行 upsert 与累计。
 
-关联任务：TASK-03
+关联任务：TASK-103

@@ -7,4 +7,4 @@
 | Issue | 设计 | 最新 DSH 运行 | 版本 |
 |---|---|---|---|
 | #16 | [概要设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview) | 38118093929 | [历史](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-16-Overview-History) |
-| #17 | [详细设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed) | 38115050536 | [历史](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed-History) |
+| #17 | [详细设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed) | 38118091664 | [历史](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed-History) |
