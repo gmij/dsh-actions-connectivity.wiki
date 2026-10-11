@@ -2,136 +2,119 @@
 
 [文档目录](https://github.com/gmij/dsh-actions-connectivity/wiki/DSH-Documents) · [本设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed) · [版本记录](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed-History)
 
-来源：[Issue #17](https://github.com/gmij/dsh-actions-connectivity/issues/17) · [DSH run 38118091664](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118091664)
+来源：[Issue #17](https://github.com/gmij/dsh-actions-connectivity/issues/17) · [DSH run 38118881470](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118881470)
 
 # MVP 里程碑与集成发布
 
 交付单位是可交互的里程碑；模块内任务是实现单元，单任务完成不代表 MVP 已验收或发布。
 
-## MS-01 · 模拟 Gutendex 同步管理 MVP
+## MS-01 · 慢读书库同步 MVP：页面到持久化的完整闭环
 
-用户价值：运营可以通过页面启动一次模拟 Gutendex 同步，并直接看到批次状态、成功/失败数量以及同步入库的书目列表，具备真实可操作、可集成验收、可独立发布的第一版能力。
+用户价值：运营在同步管理页选择模拟供应商并点击同步，直接看到书目列表、批次状态及成功/失败数量，失败时可在页面重试。
 
 前置里程碑：无
 
 ### 用户操作闭环
 
-1. 运营打开 /ops/sync 页面，页面自动加载可用供应商列表
-2. 运营选择“模拟 Gutendex”并点击“开始同步”
-3. 前端调用启动接口获得 batchId，并显示处理中状态
-4. 后端按单批次串行规则处理该批次第一页模拟数据
-5. 处理完成后前端轮询批次详情与书目列表
-6. 运营在同一页面看到 batch 状态为 partial_failed、成功 2、失败 1，并看到 2 条合法书目
+1. 打开 /sync 页面→选择 gutendex-mock→点击同步→页面轮询批次状态→看到书目列表与成功/失败计数→若失败则点击重试同步→看到续跑结果
 
 ### 跨模块交付任务
 
 | 模块 | 任务 | 层次 | 目标 |
 |---|---|---|---|
-| MOD-01 | TASK-101 | backend | 提供运营页面可直接使用的供应商列表与启动批次接口契约，并明确供应商可用性校验、权限要求和启动响应字段。 |
-| MOD-01 | TASK-102 | backend | 定义模拟 Gutendex 数据读取、pageId 稳定派生、分页 DTO 传递、单批次串行执行和供应商读取失败重试规则。 |
-| MOD-02 | TASK-103 | backend | 定义 batch_pages、books、rejected_book_records 和 sync_batches 的事务写入规则，保证记录级非法数据分离、同页重放不重复累计、终态重放稳定。 |
-| MOD-02 | TASK-104 | backend | 向前端提供可直接渲染的批次摘要与书目列表接口，并统一结构化错误响应以支撑页面错误展示与重试。 |
-| MOD-03 | TASK-105 | frontend | 定义同源静态前端页面、组件布局、表单校验、轮询与错误重试行为，使运营可以从页面完成一次同步并查看结果。 |
-| MOD-03 | TASK-106 | integration | 将页面、API、数据库和崩溃恢复要求组织成可复现的集成测试设计，确保里程碑发布前可做真实入口验收。 |
-| MOD-03 | TASK-107 | documentation | 形成本轮设计交付所需文档清单与验收标准，覆盖 UI 说明、接口契约、配置、测试、发布和回滚。 |
+| MOD-01 | TASK-01 | backend | 将 FixtureSet 中的模拟供应商页转换为 BookPageDto，保留记录级缺失字段，不在适配器拒绝记录。 |
+| MOD-02 | TASK-02 | backend | 实现批次启动、续跑、逐页抓取、页事务落库、终态判定与启动续跑，满足 DEC-02 的恰好一次效果。 |
+| MOD-02 | TASK-03 | backend | 暴露供应商列表、启动同步、续跑、批次查询与书目查询接口，并在同源托管 /sync 静态页。 |
+| MOD-03 | TASK-04 | frontend | 实现 /sync 页面，完成供应商选择、同步、轮询、失败重试、书目分页与四种状态展示。 |
+| MOD-04 | TASK-05 | integration | 实现并执行 MS-01 的五个集成场景，证明页面、API、数据库与状态展示贯通且异常可恢复。 |
+| MOD-04 | TASK-06 | documentation | 汇编并交付 MS-01 的运营使用指南、接口文档、配置迁移说明、模拟供应商说明、测试场景手册与发布回滚手册。 |
 
-### 集成验收：正常用户闭环：页面启动模拟同步并展示结果
+### 集成验收：正常闭环：页面同步到书目展示
 
-前置条件：测试环境为本地或测试服务器：ASP.NET Core 8 单体应用 + PostgreSQL 空库；已执行数据库迁移；已导入供应商种子 supplierId=gutendex-sim, displayName=模拟 Gutendex, isEnabled=true；模拟供应商返回单页 3 条记录，其中 2 条合法、1 条 externalId 缺失；浏览器已具备内网运营访问权限，所有 API 请求携带 X-Internal-Operator
-
-操作：
-1. 访问 /ops/sync
-2. 确认页面展示供应商下拉框与开始同步按钮
-3. 选择“模拟 Gutendex”并点击“开始同步”
-4. 等待页面自动轮询批次详情和书目列表直到显示终态
-5. 查看数据库 sync_batches、batch_pages、books、rejected_book_records
-
-预期：
-- 页面从 loading 进入 success 状态，不跳转到其他页面
-- 页面展示批次状态 partial_failed、成功数量 2、失败数量 1、处理页数 1
-- 页面书目表格展示 2 条合法书目，字段包含 externalId、title、authors、languages、downloadCount
-- sync_batches 中存在 1 条批次记录，status=partial_failed
-- batch_pages 中存在 1 条页面结果，success_count=2 且 failure_count=1
-- books 中存在 2 条记录，唯一键为 supplierId/externalId
-- rejected_book_records 中存在 1 条记录，reason_code=missing_external_id
-
-### 集成验收：混合非法记录不拒绝整页
-
-前置条件：同正常闭环的测试环境与种子；模拟供应商固定返回 2 条合法记录和 1 条 externalId 缺失记录
+前置条件：测试环境：ASP.NET Core 应用 + 临时 PostgreSQL 16 实例，数据库为空，已执行迁移；种子：suppliers 表含 gutendex-mock 启用记录；Suppliers:GutendexMock:FixtureSet=mixed-3，即单页 3 条记录（2 条合法、1 条缺少 id）且 hasMore=false
 
 操作：
-1. 调用 POST /api/ops/sync/batches 启动同步
-2. 轮询 GET /api/ops/sync/batches/{batchId} 到终态
-3. 查询 GET /api/ops/sync/batches/{batchId}/books
-4. 检查 rejected_book_records
+1. 浏览器打开 /sync，等待供应商下拉框加载
+2. 选择 gutendex-mock，点击「同步」
+3. 观察按钮禁用与状态徽标变为 running
+4. 等待轮询至终态
+5. 查询 GET /api/books?supplierId=gutendex-mock 与 GET /api/batches/{batchId}
 
 预期：
-- 启动接口返回 202 Accepted 与有效 batchId
-- 终态不是 failed，而是 partial_failed
-- 书目列表返回 2 条合法记录而不是 0 条
-- 非法记录被单独审计，且不会阻断合法记录落库
+- POST /api/sync 返回 202 且 batchId 非空
+- 页面状态徽标最终为 partial_failed，成功数为 2，失败数为 1，已应用页数为 1
+- 书目表显示 2 行合法书目，无缺失 externalId 的记录
+- 数据库 books 恰有 2 行，sync_batches 中该批次 status=partial_failed、success_count=2、failed_count=1、has_more=false
+- import_errors 恰有 1 行，reason_code=MISSING_EXTERNAL_ID
 
-### 集成验收：批次查询 API 临时失败时界面展示错误并支持重试
+### 集成验收：异常：同页重放不重复计数
 
-前置条件：前端页面与批次启动接口正常；测试环境可通过开关让第一次 GET /api/ops/sync/batches/{batchId} 返回 503，后续请求恢复 200
+前置条件：与正常闭环相同的环境与种子；已完成一次 mixed-3 同步，批次终态为 partial_failed
 
 操作：
-1. 访问 /ops/sync 并启动同步
-2. 让首次批次详情查询返回 503
-3. 观察页面错误提示
-4. 点击页面“重试查询”按钮
-5. 等待后续查询成功
+1. 使用测试替身将同一 supplierId 与同一游标再次投递给同步应用的 ApplyPageAsync
+2. 调用 GET /api/batches/{batchId}
 
 预期：
-- 页面进入 error 状态区域，保留 batchId 与已选供应商，不丢失上下文
-- 错误文案明确为“批次状态获取失败，请重试”或等效语义，不显示未处理异常堆栈
-- 点击重试后页面重新进入 loading，再在成功后显示最终 partial_failed 结果
-- 不会重复创建新批次，不会因为前端重试而增加数据库计数
+- 重放返回已存计数，接口不产生新的 sync_pages 行
+- 批次 success_count 仍为 2、failed_count 仍为 1，不因重放增加
+- books 行数仍为 2，不产生重复 upsert 结果
 
-### 集成验收：同页重放不重复计数
+### 集成验收：异常：Gutendex 模拟失败后页面重试续跑
 
-前置条件：已创建一个运行中的批次 batchId=B1；页面幂等键 pageId 由 supplierId + 请求游标稳定派生，第一页 pageId 固定；数据库允许手工或测试桩重复调用页持久化应用服务
+前置条件：环境同上，FixtureSet=fault-first-page-2 注入：第一页的前 3 次抓取全部返回 HTTP 503，之后正常；种子同上
 
 操作：
-1. 首次处理 batchId=B1 的 pageId=P1
-2. 记录 sync_batches.success_count/failure_count 与 batch_pages 结果
-3. 以相同 batchId=B1、pageId=P1、相同记录内容再次调用页处理
-4. 重新查询 sync_batches 与 batch_pages
+1. 打开 /sync，选择 gutendex-mock，点击「同步」
+2. 等待批次到达终态
+3. 确认页面显示错误横幅与「重试同步」按钮
+4. 点击「重试同步」
 
 预期：
-- 第二次调用返回已存在页面结果或等效稳定响应
-- sync_batches.success_count 仍为 2，failure_count 仍为 1，processed_page_count 仍为 1
-- batch_pages 中仍只有 1 条 (batchId,pageId) 记录
-- books 表无重复记录，rejected_book_records 不新增重复累计记录
+- 首次同步后批次 status=failed、error_code=SUPPLIER_UNAVAILABLE，抓取恰为 3 次，页面显示“供应商暂不可用，可重试”
+- 数据库 books 与 sync_pages 无该页写入，批次计数均为 0
+- 点击重试后 POST /api/batches/{batchId}/resume 返回 202，批次回到 running 并完成，状态与计数与正常闭环一致
+- 重试期间按钮禁用，不会产生第二个 running 批次
 
-### 集成验收：页提交后汇总前崩溃恢复
+### 集成验收：异常：批次进行中重复启动被拒绝
 
-前置条件：测试桩可在 batch_pages 与 books 事务提交成功后、HTTP 响应前模拟应用崩溃；批次 batchId=B2 的第一页内容与示例数据一致
+前置条件：环境同上，FixtureSet=mixed-3 且抓取人为延迟 5 秒
 
 操作：
-1. 启动批次 B2 的第一页处理并在提交后模拟崩溃
-2. 重启应用或重新调用同一页处理入口
-3. 查询 sync_batches、batch_pages、books 与批次详情 API
+1. 发送 POST /api/sync（supplierId=gutendex-mock）
+2. 在批次 running 期间再次发送 POST /api/sync（supplierId=gutendex-mock）
 
 预期：
-- 恢复后根据已存在的 (batchId,pageId) 识别该页已应用，不再次累计
-- 批次最终仍为 partial_failed，成功 2、失败 1
-- 数据库中 books 总数与该批次结果保持一次处理的数量，不出现双倍计数
-- 批次详情 API 返回稳定终态，前端可正常展示
+- 第二次请求返回 409，error.code=SYNC_BATCH_ACTIVE，并携带首个 batchId
+- 数据库中该供应商仅存在一条 status=running 记录
+
+### 集成验收：异常：页提交前后崩溃后恢复
+
+前置条件：环境同上，FixtureSet=mixed-3；测试注入点：在页事务 COMMIT 前强制进程退出，并在另一次运行中设置在 COMMIT 后、响应前退出
+
+操作：
+1. 启动同步，在提交前注入崩溃并重启应用
+2. 确认启动扫描将 running 批次重新入队并完成
+3. 再次运行 COMMIT 后崩溃场景并重启
+
+预期：
+- 提交前崩溃：重启后批次从原游标续跑，最终计数为 success=2、failed=1，books 恰 2 行，无半写入数据
+- 提交后崩溃：重启后 sync_pages 已存该页，重放不重复累计，最终计数与正常闭环一致
+- 两种场景下最终批次状态均为 partial_failed，且不存在两个 running 批次
 
 ### 发布门槛
 
-- MS-01 所有 frontend/backend/integration/documentation 任务完成且验收通过
-- 供应商列表、启动同步、批次查询、书目查询 4 个接口契约与页面绑定一致
-- 按集成测试场景验证正常闭环、混合非法记录、API 失败重试、同页重放幂等、提交后崩溃恢复
-- 数据库迁移、供应商种子、环境配置、操作步骤、回滚方案均已写入文档并可复述执行
-- 页面在桌面窄宽布局下可操作，具备 loading/empty/error/success 四态
+- T01-T06 全部完成并各自通过单元或文档验收
+- 上述 5 个集成场景在测试环境全部通过，结果附测试报告
+- UI-01 状态覆盖 loading/empty/error/success 且与 API 错误码映射一致
+- 文档可按步骤在干净环境复现正常闭环
+- 人工业务验收确认 MS-01 范围与待确认项后，负责人关闭 Issue
 
 ### 发布方案
 
-前端产物为同源静态文件：`wwwroot/ops/sync/index.html`、`styles.css`、`app.js`；后端产物为 ASP.NET Core 8 单体应用，包含供应商目录、同步 API、批次与书目查询 API、模拟供应商适配器、事务持久化服务。发布前执行 PostgreSQL 迁移，导入 `gutendex-sim` 供应商种子，配置 `ConnectionStrings:AppDb`、`SyncProviders:GutendexSim:Enabled=true`、`SyncProviders:GutendexSim:SeedMode=sample-page-3-records`、运营入口请求头校验开关。发布步骤：1）部署后端应用版本；2）部署同源静态资源；3）执行数据库迁移与种子；4）按 `docs/runbooks/mvp-sync-release.md` 打开 `/ops/sync` 完成一次人工验证；5）记录批次 ID、API 响应与数据库截图作为发布证据。
+1) 构建同一 ASP.NET Core 应用产物，包含 API 与 wwwroot 静态页。2) 准备 PostgreSQL 16 实例，执行 EF/SQL 迁移（建表、部分唯一索引、suppliers 种子）。3) 配置 ConnectionStrings:Default、Suppliers:GutendexMock:FixtureSet=mixed-3、Sync:Worker:Enabled=true，不配置真实供应商地址。4) 部署应用，启动时自动续跑 running 批次（应为空）。5) 按 docs/user-guide-sync.md 与 docs/test-scenarios-ms01.md 执行冒烟验证：打开 /sync、同步、核对计数。6) 发布记录与运行证据回写 Issue。本次仅为设计，不声称已部署。
 
 ### 回滚方案
 
-若发布后页面或 API 不可用，先回滚应用版本到前一稳定版本并恢复上一版静态资源；若本次数据库迁移仅新增表/索引且向后兼容，则保留结构不回退，避免破坏已写入的批次与书目数据。若必须阻止新流量，先关闭 `SyncProviders:GutendexSim:Enabled` 配置并返回维护提示。对已写入的同步数据不做简单删除回滚；如需清理，只允许按批次 ID 执行受控补偿脚本并保留审计记录，防止误删历史书目。因为 books 采用 upsert，回滚应用版本不会自动恢复被新批次更新的元数据，需在文档中明确这是不可简单逆转的数据影响。
+回滚应用版本至上一个可用构建并保持数据库结构不变；sync_batches、books 等新表向前兼容，旧版本忽略新增列与索引。若 MS-01 已产生 running 批次，回滚前先由运营确认无正在进行的同步，或将其手动置为 failed（需记录 error_code=ROLLED_BACK），避免旧版本启动时误续跑。books 数据保留，不做删除。若迁移必须撤销，仅在备份还原后执行，且需先确认数据影响。
 

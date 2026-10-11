@@ -2,78 +2,54 @@
 
 [文档目录](https://github.com/gmij/dsh-actions-connectivity/wiki/DSH-Documents) · [本设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed) · [版本记录](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed-History)
 
-来源：[Issue #17](https://github.com/gmij/dsh-actions-connectivity/issues/17) · [DSH run 38118091664](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118091664)
+来源：[Issue #17](https://github.com/gmij/dsh-actions-connectivity/issues/17) · [DSH run 38118881470](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118881470)
 
 # 设计决策与模式选择
 
-## DEC-101 · Adapter
+## DEC-01 · Adapter
 
 ### 解决的问题
 
-供应商原始协议与内部书目页处理契约不同，且本轮要求保留记录级非法数据，不能在接入层整页拒绝。
+Gutendex 模拟数据的字段（id、authors、languages、next）与内部书目契约不一致，且后续需要接入第二供应商，协议细节不能扩散到同步应用。
 
 ### 为什么采用
 
-通过适配器把模拟 Gutendex 响应统一映射为 `BookPageDto` 与 `BookRecordRawDto`，可隔离供应商协议差异，同时保留持久化校验所需原始字段。
+通过 IsupplierAdapter 把供应商协议隔离在 MOD-01，同步应用只依赖 BookPageDto，协议变化只影响适配器。
 
 ### 替代方案及取舍
 
-更简单的替代方案是直接在编排服务中拼接供应商响应并传给持久化层，但字段映射和脏数据保留规则会分散在流程代码中，未来接第二供应商时更易失控。
+同步服务直接解析供应商 JSON。实现更少，但字段转换分散在服务中，第二供应商接入时必然复制分支逻辑。
 
 ### 代价与适用边界
 
-引入适配器接口会增加一层抽象和少量维护成本，但它为未来第二供应商扩展提供清晰边界；本模式适用于多协议接入场景，不要求在单纯内部 DTO 传递的每层都继续包装。
+增加接口与 DTO 映射代码，对 MS-01 单供应商略显繁琐；只在供应商协议需隔离时使用，不对持久化层使用。
 
 ### 具体落点
 
-拟定 `IGutendexSimAdapter.FetchPageAsync` 与 `GutendexSimAdapter`，输出 `BookPageDto`，保留 externalId 可空记录。
+ISupplierAdapter.FetchPageAsync(SupplierPageRequest) 返回 BookPageDto；GutendexMockAdapter 读取 fixtures/gutendex-mock/{FixtureSet}/page-{n}.json；记录级字段保持可空，不在适配器拒绝记录。
 
-关联任务：TASK-102
+关联任务：TASK-01
 
-## DEC-102 · Single-flight Coordinator
+## DEC-02 · Idempotent page ledger（同事务页账本）
 
 ### 解决的问题
 
-同一批次页处理必须串行，且本轮不引入队列或分布式锁，仍需防止应用内重复执行造成并发问题。
+页面重放、进程在提交前后崩溃、以及同一游标的重复投递都可能导致书目重复计数或批次计数被多次累加。
 
 ### 为什么采用
 
-使用批次级互斥执行器可以在单体进程内确保同一 `batchId` 的流程只进入一次，满足单供应商单批次串行要求，并减少数据库冲突。
+以 sync_pages 的 (batch_id, page_id) 主键作为页账本，与书目 upsert、计数累加、游标推进处于同一事务；重放命中账本即只读已存结果，满足恰好一次的业务效果。
 
 ### 替代方案及取舍
 
-更简单的替代是完全依赖数据库唯一键 `(batchId,pageId)` 处理并发，但这样会让重复执行在数据库层才暴露，流程日志与错误体验更差，也不利于后续分页扩展。
+仅在内存中累加计数并在批次结束时写入，进程崩溃即丢失且无法判重；引入分布式幂等键服务，对单库单实例 MVP 过度设计。
 
 ### 代价与适用边界
 
-应用内互斥无法覆盖多实例分布式部署，但本轮 MVP 以单体单实例为默认发布基线，数据库唯一键仍作为兜底。未来若扩展多实例，可再演进为数据库 advisory lock 或作业系统。
+每页多一次插入与主键检查，批次行存在更新竞争；适用于单库单实例，多实例需要额外租约。
 
 ### 具体落点
 
-拟定 `BatchExecutionCoordinator` 在 `SyncBatchOrchestrator.RunBatchAsync` 外层按 `batchId` 控制进入。
+SyncApplicationService.ApplyPageAsync(BookPageDto)：开启事务→插入 sync_pages（冲突则回滚并读取已存行）→批量 upsert books→写 import_errors→UPDATE sync_batches 的计数与游标 WHERE status='running'→提交。
 
-关联任务：TASK-102
-
-## DEC-103 · Transactional Idempotent Page Apply
-
-### 解决的问题
-
-需要同时满足书目 upsert、页处理结果落库、批次累计和同页重放不重复计数，还要覆盖提交后崩溃恢复。
-
-### 为什么采用
-
-以 `(batchId,pageId)` 作为页幂等键，在单个短事务内完成页结果、书目、拒绝记录和批次累计，可确保要么全部提交，要么全部回滚；事务提交后再重放能读到稳定结果。
-
-### 替代方案及取舍
-
-更简单的替代是先写 books 再异步累计批次，但会在崩溃或重放场景下产生双计数或中间态不一致，无法满足本轮验收要求。
-
-### 代价与适用边界
-
-事务粒度更集中，要求明确的表结构和锁顺序，增加实现复杂度；但本轮单页、单批次串行的负载较轻，适合优先换取正确性。若未来页数和吞吐量显著提高，再评估拆分读模型或事件化处理。
-
-### 具体落点
-
-拟定 `PageApplyService.ApplyPageAsync` 使用 PostgreSQL 事务，锁定 `sync_batches` 行，检查 `batch_pages` 幂等键，再执行 upsert 与累计。
-
-关联任务：TASK-103
+关联任务：TASK-02

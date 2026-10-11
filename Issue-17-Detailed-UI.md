@@ -2,49 +2,66 @@
 
 [文档目录](https://github.com/gmij/dsh-actions-connectivity/wiki/DSH-Documents) · [本设计](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed) · [版本记录](https://github.com/gmij/dsh-actions-connectivity/wiki/Issue-17-Detailed-History)
 
-来源：[Issue #17](https://github.com/gmij/dsh-actions-connectivity/issues/17) · [DSH run 38118091664](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118091664)
+来源：[Issue #17](https://github.com/gmij/dsh-actions-connectivity/issues/17) · [DSH run 38118881470](https://github.com/gmij/dsh-actions-connectivity/actions/runs/38118881470)
 
 # 界面与交互设计
 
 
-## MOD-01 · 供应商接入与同步编排
+## MOD-01 · 供应商适配
 
 ## 前端与界面设计
 
-本模块不直接承载页面，所有用户可见的操作入口与结果反馈由 MOD-03 的同步管理页承担。
-虽然本模块无页面实现职责，但其接口必须支持 MOD-03 的页面体验：供应商列表应足够驱动下拉框渲染，启动批次应立即返回 `batchId` 供前端进入轮询，错误码需可映射为清晰的表单或页面提示。
+页面由 MOD-03 承担；本模块仅为进程内适配器。
+本模块无前端职责。页面对适配器的影响仅通过 MOD-02 API 间接体现（书目与批次状态）。
 
-## MOD-02 · 书目持久化与批次状态
-
-## 前端与界面设计
-
-本模块只负责数据正确性和查询接口，不直接提供页面；批次状态和书目展示由 MOD-03 页面消费这些接口实现。
-虽无独立页面职责，本模块仍需为 UI 提供可直接渲染的稳定字段：批次状态、成功/失败数量、处理页数、终态时间、页结果列表与书目列表。错误响应应是结构化 JSON，便于 MOD-03 做用户可读错误提示。
-
-## MOD-03 · 运营界面与交付文档
+## MOD-02 · 同步与持久化
 
 ## 前端与界面设计
 
-本模块直接承载 Web MVP 的真实用户入口与交互反馈，必须包含页面设计。
-前端采用同源静态 HTML/CSS/JavaScript。路由固定为 `/ops/sync`。建议文件组织：`wwwroot/ops/sync/index.html`、`wwwroot/ops/sync/styles.css`、`wwwroot/ops/sync/app.js`。页面使用单页布局：顶部标题与简短说明，中部为供应商选择与同步按钮，下方为批次摘要卡片，再下方为书目表格。JS 维护状态对象：`suppliers`、`selectedSupplierId`、`currentBatchId`、`batchDetail`、`books`、`viewState`、`errorMessage`。轮询定时器固定 2 秒，仅在 `running` 状态继续；页面离开时清理定时器。所有成功与错误状态都不得跳出当前页面。
+页面由 MOD-03 承担；本模块仅托管其静态文件。
+本模块不设计页面交互。托管路径为 /sync 与 /static，页面文件由 MOD-03 产出。
 
-### UI-101 · 同步管理页
+## MOD-03 · 运营同步界面
 
-路由：/ops/sync
+## 前端与界面设计
+
+MS-01 的运营操作入口，必须有真实页面设计。
+## 前端技术与文件（拟定）
+- wwwroot/sync/index.html：页面结构与语义标签。
+- wwwroot/sync/sync.css：紧凑居中样式与响应式断点 640px。
+- wwwroot/sync/sync.js：状态机（idle/loading/running/terminal/error）、fetch 封装、轮询与分页。
+
+## 状态机
+- idle → loading（加载供应商）→ idle（已就绪）
+- idle → running（POST /api/sync 成功）→ terminal（completed/partial_failed）或 failed
+- failed → running（resume 成功）
+- 任意状态 → error（请求失败，可手动刷新）
+
+## 数据流
+- 启动：load suppliers → 选中第一个 enabled → load latest-batch → 若 running 则直接轮询。
+- 同步：POST /api/sync → 记录 batchId → 轮询 GET /api/batches/{batchId}。
+- 终态：刷新书目第一页。
+
+## 测试要点（设计级）
+- 在 MS-01 集成测试中覆盖正常闭环、重复启动 409、失败后重试、loading/empty/error/success 四态。
+
+### UI-01 · 供应商同步管理页
+
+路由：/sync
 
 布局与组件：
-页面采用居中紧凑单栏布局，主体容器最大宽度约 960px。自上而下分为：1）标题区：页面名“书库同步管理”与一句说明“选择供应商并查看本次同步结果”；2）操作区卡片：供应商下拉框、开始同步按钮、当前批次 ID 辅助文本；3）批次摘要卡片：状态标签、成功数、失败数、处理页数、开始/结束时间；4）结果区：书目列表表格；5）错误/空状态区：在对应场景替换结果区内容。桌面端表单控件横向排列，窄屏时改为纵向堆叠。整体视觉偏轻量、留白适中，不使用大屏铺满式展示。
+单列居中：内容区最大宽度 880px、顶部留白 24px；自上而下为标题行（应用名与页面名）、同步操作卡（供应商下拉框、同步按钮、条件显示的重试同步按钮）、批次状态卡（状态徽标、已应用页数、成功数、失败数、更新时间四个数值）、错误横幅（条件显示，role=alert）、书目表（列：书名、作者、语言、外部编号、最近批次）及底部分页器（上一页、页码文本、下一页）。宽度小于 640px 时书目表转为卡片列表，按钮全宽。
 
-原型依据：本次拟定，尚未生成/确认原型
+原型依据：本次拟定，尚未生成或确认原型；不提供在线原型链接。
 
 #### 操作与数据流
 
-- 进入页面后等待系统自动加载供应商列表
-- 在下拉框选择“模拟 Gutendex”
-- 点击“开始同步”发起一次批次
-- 在处理中观察批次状态变化
-- 批次查询失败时点击“重试查询”重新获取状态
-- 查看终态后的书目列表和成功/失败数量
+- 进入页面自动加载供应商并默认选中 gutendex-mock，若存在最近批次则展示其状态
+- 点击同步：禁用按钮，发起同步，状态卡切换为同步中并每秒刷新
+- 批次到达终态后停止刷新并自动加载书目第一页
+- 批次为 failed 时点击重试同步，恢复轮询直至终态
+- 在书目表中点击上一页或下一页切换分页
+- 出现 409 横幅时自动切换为查看已有进行中的批次
 
 #### 界面状态
 
@@ -55,16 +72,26 @@
 
 #### API/任务契约映射
 
-- GET /api/ops/suppliers -> 初始化 suppliers 下拉框数据
-- POST /api/ops/sync/batches -> 提交 supplierId，返回 batchId/supplierId/status/startedAtUtc
-- GET /api/ops/sync/batches/{batchId} -> 轮询批次状态、计数、页摘要
-- GET /api/ops/sync/batches/{batchId}/books?page=1&pageSize=20 -> 拉取终态后的书目列表
+- GET /api/suppliers → SyncApiContract.suppliers，用于填充供应商下拉框
+- GET /api/suppliers/{supplierId}/latest-batch → BatchStatusDto 或 204，用于初始状态
+- POST /api/sync（body: supplierId）→ 202 BatchStatusDto；错误 409 SYNC_BATCH_ACTIVE 取 error.batchId
+- POST /api/batches/{batchId}/resume → 202 BatchStatusDto；错误 409 BATCH_NOT_RESUMABLE
+- GET /api/batches/{batchId} → BatchStatusDto，用于每秒轮询，终态停止
+- GET /api/books?supplierId=gutendex-mock&page=&pageSize=20 → {items,total,page,pageSize}
 
 #### 界面验收
 
-- 页面在首次加载时显示 loading，并在供应商返回后进入可操作态
-- 未选择供应商时点击开始同步，会显示前端校验提示且不会发送 POST 请求
-- 启动成功后页面显示 batchId，并在同页展示批次状态与结果，不跳转
-- 示例数据下最终展示 status=partial_failed、successCount=2、failureCount=1 和 2 条书目
-- 批次查询接口首次失败时页面进入 error，点击重试查询后可恢复到 success
-- 窄屏下表单纵向排列，书目表格可横向滚动且不遮挡主要操作
+- 选择 gutendex-mock 后点击同步，按钮立即禁用，状态卡显示同步中
+- mixed-3 同步结束后状态卡显示 partial_failed、成功 2、失败 1、已应用页 1，书目表显示 2 行
+- 注入 503 后显示 failed 状态、错误横幅“供应商暂不可用，可点击重试同步”及重试按钮；点击后可完成
+- 书目为空时显示空态文案“尚无书目，请先同步”
+- 书目加载失败时显示错误态与重试按钮，批次状态卡保持不变
+- 重复点击同步在 running 期间无效，并发请求只产生一个批次
+- 640px 与 1280px 宽度下居中、无横向滚动，焦点可见，状态徽标包含文字
+
+## MOD-04 · 验收与交付
+
+## 前端与界面设计
+
+本模块不承担页面实现，页面由 MOD-03 承担。
+本模块不设计页面。验收时通过浏览器执行 UI-01 场景，但页面产物归 MOD-03。
